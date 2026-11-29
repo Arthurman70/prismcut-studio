@@ -24,7 +24,8 @@ from ...core import cost_estimator
 from ...core import media as media_utils
 from ...core import paths
 from ...core.pipeline import MoviePipeline, Scene
-from ...core.pipeline_orchestrator import PipelineRun, _append_lyric_guidance
+from ...core.pipeline_orchestrator import (PipelineRun, _append_lyric_guidance,
+                                            retired_models_notice, unresolvable_models)
 from ...providers.base import ChatMessage
 from ..dialogs.new_pipeline_dialog import NewPipelineDialog
 from ..widgets.common import (STATUS_ICONS, CollapsibleSection, DropAcceptor, ModelCombo,
@@ -1203,8 +1204,8 @@ class MoviePipelinePanel(QWidget):
     def _maybe_pick_aspect_ratio(self, image_targets: list, video_targets: list) -> None:
         """Shows AspectRatioPickDialog before Fire's cost confirm, when the
         pipeline's own default video model exposes aspect_ratio as a param
-        (most video models do; Sora/GPT-Image use an unrelated `size` param
-        instead and get no picker here at all - ParamForm's own generic
+        (most video models do; GPT-Image uses an unrelated `size` param and
+        Hailuo 02 has none, so they get no picker here at all - ParamForm's own generic
         dropdown, unaffected by this method, is still there for anyone
         setting one by hand). Only ever writes onto scenes using the
         pipeline's default model for BOTH stages - a single Fire click can
@@ -1292,6 +1293,20 @@ class MoviePipelinePanel(QWidget):
     def _cost_phrase(cost: float | None) -> str:
         return "" if cost is None else f" (est. ${cost:,.2f})"
 
+    def _preflight_models(self, image_targets: list, video_targets: list) -> bool:
+        """False (after telling the user) if any model this run needs has
+        left the catalog - checked before the cost confirm so nothing is
+        spent on a run that was never going to finish."""
+        pipeline = self.run.pipeline
+        missing = unresolvable_models(self.registry, pipeline, image_targets, ("image",))
+        for key in unresolvable_models(self.registry, pipeline, video_targets, ("video",)):
+            if key not in missing:
+                missing.append(key)
+        if not missing:
+            return True
+        self.win.toast(retired_models_notice(missing), "error", 10000)
+        return False
+
     # ---------------------------------------------------------------- gates
     def _run_images(self):
         if not self.run:
@@ -1307,6 +1322,8 @@ class MoviePipelinePanel(QWidget):
         limit = self._batch_limit()
         phrase = self._batch_wording(remaining, limit)
         targets = self._stage_targets("image", limit)
+        if not self._preflight_models(targets, []):
+            return
         cost_phrase = self._cost_phrase(
             self._estimate_batch_cost(self.run.pipeline.image_model, targets, "image"))
         if not confirm_destructive(
@@ -1332,6 +1349,8 @@ class MoviePipelinePanel(QWidget):
         limit = self._batch_limit()
         phrase = self._batch_wording(remaining, limit)
         targets = self._stage_targets("video", limit)
+        if not self._preflight_models([], targets):
+            return
         cost_phrase = self._cost_phrase(
             self._estimate_batch_cost(self.run.pipeline.video_model, targets, "video"))
         lipsync_note = (" plus a lip-sync pass" if self.run.pipeline.lipsync_model else "")
@@ -1369,6 +1388,8 @@ class MoviePipelinePanel(QWidget):
         video_targets = self._stage_targets("video", None)
         if not image_targets and not video_targets:
             self.status.emit("Every scene already has both an image and a video.")
+            return
+        if not self._preflight_models(image_targets, video_targets):
             return
         # Optional - cancelling this sub-step just leaves the aspect ratio
         # as whatever it already was and continues on to the cost confirm

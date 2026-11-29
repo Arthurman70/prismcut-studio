@@ -1,0 +1,72 @@
+"""Reproducible catalog update for the November 2026 provider round.
+
+Idempotent: adds or replaces entries and removes retired ones, so re-running it
+on an already-updated catalog changes nothing. Every added id records the vendor
+documentation page it was built from in docs/model-update-20261123.json.
+Pricing is hand-edited in pricing.json (vendor-stated USD only), not generated.
+"""
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+path = ROOT / 'prismcut/assets/models.json'
+data = json.loads(path.read_text(encoding='utf-8'))
+audit = []
+removed = []
+
+
+def choice(name, values, default=None, label=None):
+    return dict(name=name, label=label or name.replace('_', ' ').title(), type='choice',
+                choices=values, default=values[0] if default is None else default)
+
+
+def integer(name, lo, hi, default, label=None):
+    return dict(name=name, label=label or name.replace('_', ' ').title(), type='int',
+                min=lo, max=hi, default=default)
+
+
+def boolean(name, default=True, label=None):
+    return dict(name=name, label=label or name.replace('_', ' ').title(), type='bool', default=default)
+
+
+def text(name, default='', label=None):
+    return dict(name=name, label=label or name.replace('_', ' ').title(), type='text', default=default)
+
+
+def add(provider, mid, label, caps, source, params=None, notes='', unverified='', **extra):
+    model = dict(id=mid, provider=provider, label=label, caps=caps, params=params or [], notes=notes, **extra)
+    existing = next((i for i, m in enumerate(data['models']) if (m['provider'], m['id']) == (provider, mid)), None)
+    if existing is None:
+        data['models'].append(model)
+    else:
+        data['models'][existing] = model
+    audit.append(dict(provider=provider, id=mid, source=source, verified='2026-11-23',
+                      **({'unverified': unverified} if unverified else {})))
+
+
+def provider(name, **spec):
+    data['providers'][name] = spec
+
+
+def remove(prov, mid, reason):
+    data['models'] = [m for m in data['models'] if (m['provider'], m['id']) != (prov, mid)]
+    removed.append(dict(provider=prov, id=mid, reason=reason))   # recorded even on a re-run
+
+
+# --- Retired by their providers -------------------------------------------------------------
+SORA = 'OpenAI shut the Sora 2 models and the Videos API down on 2026-09-24 (no replacement): ' \
+       'https://developers.openai.com/api/docs/deprecations'
+VEO = 'Google shut the Veo 3.1 preview ids down on 2026-10-22; replacement is gemini-omni-1.2-flash ' \
+      'via the Interactions API: https://aistudio.google.com/docs/deprecations'
+remove('openai', 'sora-2', SORA)
+remove('openai', 'sora-2-pro', SORA)
+for mid in ('veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview', 'veo-3.1-lite-generate-preview'):
+    remove('google', mid, VEO)
+remove('openai', 'gpt-image-1', 'Retired 2026-10-23 (per the sunset note already recorded in pricing.json).')
+
+data['version'] = 5
+data['updated'] = '2026-11-29'
+path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+(ROOT / 'docs/model-update-20261123.json').write_text(
+    json.dumps(dict(verified='2026-11-23', models=audit, removed=removed), indent=2) + '\n', encoding='utf-8')
+print(f'{len(audit)} additions, {len(removed)} removals; {len(data["models"])} models total')

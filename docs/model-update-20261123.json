@@ -1,0 +1,36 @@
+{
+  "verified": "2026-11-23",
+  "models": [],
+  "removed": [
+    {
+      "provider": "openai",
+      "id": "sora-2",
+      "reason": "OpenAI shut the Sora 2 models and the Videos API down on 2026-09-24 (no replacement): https://developers.openai.com/api/docs/deprecations"
+    },
+    {
+      "provider": "openai",
+      "id": "sora-2-pro",
+      "reason": "OpenAI shut the Sora 2 models and the Videos API down on 2026-09-24 (no replacement): https://developers.openai.com/api/docs/deprecations"
+    },
+    {
+      "provider": "google",
+      "id": "veo-3.1-generate-preview",
+      "reason": "Google shut the Veo 3.1 preview ids down on 2026-10-22; replacement is gemini-omni-1.2-flash via the Interactions API: https://aistudio.google.com/docs/deprecations"
+    },
+    {
+      "provider": "google",
+      "id": "veo-3.1-fast-generate-preview",
+      "reason": "Google shut the Veo 3.1 preview ids down on 2026-10-22; replacement is gemini-omni-1.2-flash via the Interactions API: https://aistudio.google.com/docs/deprecations"
+    },
+    {
+      "provider": "google",
+      "id": "veo-3.1-lite-generate-preview",
+      "reason": "Google shut the Veo 3.1 preview ids down on 2026-10-22; replacement is gemini-omni-1.2-flash via the Interactions API: https://aistudio.google.com/docs/deprecations"
+    },
+    {
+      "provider": "openai",
+      "id": "gpt-image-1",
+      "reason": "Retired 2026-10-23 (per the sunset note already recorded in pricing.json)."
+    }
+  ]
+}

@@ -1,4 +1,8 @@
-"""OpenAI: GPT chat, gpt-image generation/edits, Sora video, TTS & Whisper.
+"""OpenAI: GPT chat, gpt-image generation/edits, TTS & Whisper.
+
+Sora video is gone: OpenAI shut the Videos API down on 2026-09-24 with no
+replacement, so there is no generate_video here (the base class raises
+NotSupported).
 
 Docs: https://developers.openai.com/api - key: https://platform.openai.com/api-keys
 """
@@ -11,7 +15,6 @@ from typing import Optional
 from ..core import http
 from ..core.captions import Segment
 from ..core.http import NotSupported, ProviderError
-from .base import CancelFn, ProgressFn
 from .openai_compat import OpenAICompatChat
 
 
@@ -74,52 +77,6 @@ class OpenAI(OpenAICompatChat):
         if not outs:
             raise ProviderError(f"OpenAI returned no image: {str(data)[:300]}")
         return outs
-
-    # ---------------------------------------------------------------- video
-    def generate_video(self, model: str, prompt: str, params: Optional[dict] = None,
-                       image=None, progress: Optional[ProgressFn] = None,
-                       should_cancel: Optional[CancelFn] = None) -> str:
-        params = params or {}
-        headers = self._auth()
-        fields = {"model": model, "prompt": prompt,
-                  "seconds": str(params.get("seconds", params.get("duration", 4))),
-                  "size": str(params.get("size", "1280x720"))}
-        if image is not None:
-            files = {"input_reference": (Path(image).name, Path(image).read_bytes(),
-                                         http.guess_mime(image))}
-            video = http.request_json("POST", self.base_url() + "/v1/videos",
-                                      headers=headers, data=fields, files=files, timeout=120)
-        else:
-            video = http.request_json("POST", self.base_url() + "/v1/videos",
-                                      headers={**headers, "Content-Type": "application/json"},
-                                      json_body={**fields, "seconds": fields["seconds"]},
-                                      timeout=120)
-        vid = video.get("id")
-        if not vid:
-            raise ProviderError(f"Sora did not return a video id: {str(video)[:300]}")
-
-        def fetch():
-            st = http.request_json("GET", f"{self.base_url()}/v1/videos/{vid}", headers=headers)
-            status = st.get("status")
-            if status in ("completed", "succeeded"):
-                return st
-            if status in ("failed", "cancelled", "expired"):
-                err = (st.get("error") or {})
-                raise ProviderError(f"Sora {status}: {err.get('message', '')}")
-            if progress and st.get("progress") is not None:
-                try:
-                    progress(int(st["progress"]), f"Sora {status}")
-                except Exception:
-                    pass
-            return None
-
-        self._poll(fetch, interval=6, timeout=1800, progress=progress,
-                   should_cancel=should_cancel, label="Sora rendering")
-        out = self._out("sora", ".mp4")
-        data = http.request_bytes("GET", f"{self.base_url()}/v1/videos/{vid}/content",
-                                  headers=headers, timeout=600)
-        out.write_bytes(data)
-        return str(out)
 
     # ---------------------------------------------------------------- audio
     def tts(self, model: str, text: str, voice: str = "", params: Optional[dict] = None) -> str:

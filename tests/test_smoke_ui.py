@@ -3421,6 +3421,91 @@ def test_param_form_builds_for_every_catalog_model(win):
         assert set(form.widgets) == {p["name"] for p in model.params}, model.key
 
 
+def _retired_model_pipeline(**overrides):
+    """A saved movie whose video model (Sora 2, shut down 2026-09-24) is no
+    longer in the catalog."""
+    from prismcut.core.pipeline import MoviePipeline, new_scene
+
+    pipeline = MoviePipeline(name="Retired model movie", brief="brief",
+                             script_model="google::gemini-3.6-flash",
+                             image_model="google::gemini-3.1-flash-image",
+                             video_model="openai::sora-2", **overrides)
+    pipeline.scenes = [new_scene(0), new_scene(1)]
+    return pipeline
+
+
+def test_fire_stops_before_any_spend_when_a_model_was_retired(win, monkeypatch):
+    """Fire generates the paid images FIRST, so without a preflight a retired
+    video model only surfaced after that money was already spent."""
+    import prismcut.ui.panels.movie_pipeline as movie_pipeline_mod
+    from prismcut.core.pipeline import MoviePipeline
+
+    win.movie._set_pipeline(_retired_model_pipeline())
+    toasts, confirms, started = [], [], []
+    monkeypatch.setattr(win, "toast", lambda text, kind="info", timeout_ms=5000: toasts.append((text, kind)))
+    monkeypatch.setattr(movie_pipeline_mod, "confirm_destructive",
+                        lambda *a, **k: confirms.append(1) or False)
+    monkeypatch.setattr(win.movie.run, "run_image_batch", lambda *a, **k: started.append("images"))
+    monkeypatch.setattr(movie_pipeline_mod.AspectRatioPickDialog, "exec", lambda self: 0)
+    try:
+        win.movie._run_fire()
+        assert len(toasts) == 1 and toasts[0][1] == "error"
+        assert "openai::sora-2" in toasts[0][0] and "Nothing was started or spent" in toasts[0][0]
+        assert confirms == [] and started == []   # no cost dialog, no images queued
+    finally:
+        win.movie._set_pipeline(MoviePipeline(name="empty"))
+
+
+def test_video_stage_button_also_stops_on_a_retired_model(win, monkeypatch):
+    import prismcut.ui.panels.movie_pipeline as movie_pipeline_mod
+    from prismcut.core.pipeline import MoviePipeline
+
+    win.movie._set_pipeline(_retired_model_pipeline())
+    toasts, started = [], []
+    monkeypatch.setattr(win, "toast", lambda text, kind="info", timeout_ms=5000: toasts.append(text))
+    monkeypatch.setattr(movie_pipeline_mod, "confirm_destructive", lambda *a, **k: True)
+    monkeypatch.setattr(win.movie.run, "run_video_batch", lambda *a, **k: started.append(1))
+    try:
+        win.movie._run_video()
+        assert len(toasts) == 1 and "openai::sora-2" in toasts[0]
+        assert started == []
+    finally:
+        win.movie._set_pipeline(MoviePipeline(name="empty"))
+
+
+def test_regenerate_video_with_a_retired_model_reports_on_the_scene_instead_of_raising(win):
+    """regenerate_* are called straight from UI slots (scene row button,
+    timeline context menu); there is no excepthook, so a raised ValueError
+    would vanish silently in the windowed exe."""
+    from prismcut.core.pipeline import MoviePipeline, StageAsset
+
+    pipeline = _retired_model_pipeline()
+    scene = pipeline.scenes[0]
+    scene.video.push(StageAsset(media_id="existing-video", source="generated"))   # video branch
+    win.movie._set_pipeline(pipeline)
+    try:
+        win.movie.run.regenerate_scene_current_stage(scene.id)   # must not raise
+        assert "no longer in the catalog" in scene.last_error and "openai::sora-2" in scene.last_error
+    finally:
+        win.movie._set_pipeline(MoviePipeline(name="empty"))
+
+
+def test_image_batch_with_a_retired_model_fails_each_scene_and_does_not_strand_the_status(win):
+    """The status is set to images_running BEFORE the chain resolves the first
+    scene's model; an exception escaping there left the pipeline stuck busy."""
+    from prismcut.core.pipeline import MoviePipeline
+
+    pipeline = _retired_model_pipeline()
+    pipeline.image_model = "openai::gpt-image-1"   # retired 2026-10-23
+    win.movie._set_pipeline(pipeline)
+    try:
+        win.movie.run.run_image_batch()   # must not raise
+        assert all("no longer in the catalog" in s.last_error for s in pipeline.scenes)
+        assert pipeline.status != "images_running"
+    finally:
+        win.movie._set_pipeline(MoviePipeline(name="empty"))
+
+
 def test_aspect_ratio_pick_dialog_pre_checks_current_and_shows_override_note():
     from prismcut.ui.panels.movie_pipeline import AspectRatioPickDialog
 

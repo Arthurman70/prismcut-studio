@@ -28,6 +28,47 @@ from . import media as media_utils
 from .pipeline import MoviePipeline, Scene, SceneHistory, StageAsset, new_scene
 
 
+def retired_model_message(kind: str, key: str) -> str:
+    """Providers retire models (Sora 2 and the Veo 3.1 previews both did),
+    and a saved movie keeps pointing at the old key. The Inputs tab has no
+    model re-pick, so say what actually works. Deliberately avoids the words
+    _is_moderation_failure() looks for, or a retired model would trigger an
+    LLM prompt rewrite and a second paid attempt."""
+    return (f"The {kind} model {key!r} is no longer in the catalog - its provider may have "
+            "retired it. Create a new movie, or choose a different model for the scene "
+            "under Details.")
+
+
+def unresolvable_models(registry, pipeline, scenes, stages=("image", "video")) -> list:
+    """Model keys that a run over `scenes` would need but the catalog no
+    longer has. Checked BEFORE spending anything: Fire generates the paid
+    images first, so a missing video model would otherwise only surface
+    after that money was already spent."""
+    missing: list = []
+
+    def check(key: str) -> None:
+        if key and registry.by_key(key) is None and key not in missing:
+            missing.append(key)
+
+    for scene in scenes:
+        if "image" in stages:
+            check(scene.image_model or pipeline.image_model)
+        if "video" in stages:
+            check(scene.video_model or pipeline.video_model)
+    if "video" in stages and scenes:
+        check(pipeline.lipsync_model)   # resolve_video_plan() resolves it for every scene
+    return missing
+
+
+def retired_models_notice(keys: list) -> str:
+    """Toast text for a failed preflight - says nothing was spent."""
+    many = len(keys) > 1
+    names = ", ".join(repr(k) for k in keys)
+    return (f"Nothing was started or spent: {names} {'are' if many else 'is'} no longer in the "
+            f"catalog - the provider may have retired {'them' if many else 'it'}. Create a new "
+            "movie, or choose a different model for those scenes under Details.")
+
+
 @dataclass
 class VideoPlan:
     video_model: object            # ModelSpec
@@ -43,11 +84,11 @@ def resolve_video_plan(registry, video_model_key: str, lipsync_model_key: str = 
     with zero orchestrator changes."""
     video_model = registry.by_key(video_model_key)
     if not video_model:
-        raise ValueError(f"Unknown video model {video_model_key!r}")
+        raise ValueError(retired_model_message("video", video_model_key))
     if lipsync_model_key:
         lipsync_model = registry.by_key(lipsync_model_key)
         if not lipsync_model:
-            raise ValueError(f"Unknown lip-sync model {lipsync_model_key!r}")
+            raise ValueError(retired_model_message("lip-sync", lipsync_model_key))
         return VideoPlan(video_model, lipsync_model, native_audio=False)
     if "lip_sync" in video_model.caps:
         return VideoPlan(video_model, None, native_audio=True)
@@ -195,10 +236,10 @@ class PipelineRun(QObject):
         self.pipeline.save()
         self.statusChanged.emit(status)
 
-    def _adapter_for(self, model_key: str):
+    def _adapter_for(self, model_key: str, kind: str = "pipeline"):
         model = self.win.registry.by_key(model_key)
         if not model:
-            raise ValueError(f"Unknown model {model_key!r}")
+            raise ValueError(retired_model_message(kind, model_key))
         return model, self.win.get_adapter(model.provider)
 
     def _ensure_tracks(self) -> None:
@@ -336,11 +377,20 @@ class PipelineRun(QObject):
         if not remaining:
             return
         scene, rest = remaining[0], remaining[1:]
-        model, adapter = self._adapter_for(scene.image_model or self.pipeline.image_model)
-        refs = self._image_context_refs(scene)
 
         def advance():
             self._run_image_chain(rest, tracker)
+
+        # A retired model must fail THIS scene and move on, not raise out of
+        # the UI slot: the batch status was already set to "images_running",
+        # so an escaping exception would strand the pipeline there forever.
+        try:
+            model, adapter = self._adapter_for(scene.image_model or self.pipeline.image_model,
+                                               "image")
+        except ValueError as exc:
+            self._fail_scene_image(scene, tracker, str(exc), advance)
+            return
+        refs = self._image_context_refs(scene)
 
         self._generate_scene_image(scene, model, adapter, tracker, extra_refs=refs,
                                    on_settled=advance)
@@ -379,8 +429,15 @@ class PipelineRun(QObject):
         scene = self.pipeline.scene(scene_id)
         if not scene:
             return
-        model, adapter = self._adapter_for(scene.image_model or self.pipeline.image_model)
         tracker = _BatchTracker(1, lambda: None)
+        try:
+            model, adapter = self._adapter_for(scene.image_model or self.pipeline.image_model,
+                                               "image")
+        except ValueError as exc:
+            # Called straight from UI slots (scene row, timeline menu): report
+            # on the scene row instead of raising where nothing can show it.
+            self._fail_scene_image(scene, tracker, str(exc), None)
+            return
         refs = self._image_context_refs(scene)
         self._generate_scene_image(scene, model, adapter, tracker, prompt_override, extra_refs=refs)
 
@@ -752,10 +809,15 @@ class PipelineRun(QObject):
         scene = self.pipeline.scene(scene_id)
         if not scene:
             return
-        plan = resolve_video_plan(self.win.registry, scene.video_model or self.pipeline.video_model,
-                                  self.pipeline.lipsync_model)
-        video_adapter = self.win.get_adapter(plan.video_model.provider)
         tracker = _BatchTracker(1, lambda: None)
+        try:
+            plan = resolve_video_plan(self.win.registry,
+                                      scene.video_model or self.pipeline.video_model,
+                                      self.pipeline.lipsync_model)
+            video_adapter = self.win.get_adapter(plan.video_model.provider)
+        except Exception as exc:  # noqa: BLE001 - same reasoning as _run_video_chain
+            self._fail_scene_video(scene, tracker, str(exc), None)
+            return
         self._generate_scene_video(scene, plan, video_adapter, tracker)
 
     def _generate_scene_video(self, scene: Scene, plan: VideoPlan, video_adapter,
