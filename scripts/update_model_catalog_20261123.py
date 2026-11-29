@@ -64,6 +64,27 @@ for mid in ('veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview', 'veo-3.
     remove('google', mid, VEO)
 remove('openai', 'gpt-image-1', 'Retired 2026-10-23 (per the sunset note already recorded in pricing.json).')
 
+# --- Google: Gemini Omni video + Lyria music (existing key) ------------------------------------
+data['providers']['google']['notes'] = (
+    'One key covers Gemini chat, Nano Banana image gen/edit, Gemini Omni video, Lyria music, '
+    'TTS and transcription.')
+add('google', 'gemini-omni-1.2-flash', 'Gemini Omni 1.2 Flash (video)', ['video_generate', 'image_to_video'],
+    'https://aistudio.google.com/docs/omni',
+    params=[choice('aspect_ratio', ['16:9', '9:16']),
+            choice('resolution', ['360p', '720p', '1080p', '4k'], '720p'),
+            integer('duration', 3, 15, 10, label='Duration (s)')],
+    notes='Synchronous render - one request can take a few minutes. Google\'s replacement for the Veo 3.1 '
+          'preview ids it shut down on 2026-10-22. Takes one starting image for image-to-video.',
+    unverified='Response nesting is inferred from the docs examples (a tolerant walker is used); the '
+               'Api-Revision header is documented on the Lyria page only.')
+for mid, label, extra in (('lyria-3.5', 'Lyria 3.5 (music)', 'Full songs of about two minutes.'),
+                          ('lyria-3-clip-preview', 'Lyria 3 Clip (30 s music)', 'Fixed 30 second clips.')):
+    add('google', mid, label, ['music'], 'https://aistudio.google.com/docs/music-generation',
+        params=[text('lyrics', label='Lyrics (blank = Lyria writes its own)')],
+        notes=extra + ' Vocals and lyrics supported. For no singing, write "instrumental only, no vocals" '
+              'in the style prompt. Output is SynthID-watermarked.',
+        unverified='Response nesting inferred from docs; no price published on the docs page read.')
+
 data['version'] = 5
 data['updated'] = '2026-11-29'
 path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

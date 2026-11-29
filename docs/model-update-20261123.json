@@ -1,6 +1,28 @@
 {
   "verified": "2026-11-23",
-  "models": [],
+  "models": [
+    {
+      "provider": "google",
+      "id": "gemini-omni-1.2-flash",
+      "source": "https://aistudio.google.com/docs/omni",
+      "verified": "2026-11-23",
+      "unverified": "Response nesting is inferred from the docs examples (a tolerant walker is used); the Api-Revision header is documented on the Lyria page only."
+    },
+    {
+      "provider": "google",
+      "id": "lyria-3.5",
+      "source": "https://aistudio.google.com/docs/music-generation",
+      "verified": "2026-11-23",
+      "unverified": "Response nesting inferred from docs; no price published on the docs page read."
+    },
+    {
+      "provider": "google",
+      "id": "lyria-3-clip-preview",
+      "source": "https://aistudio.google.com/docs/music-generation",
+      "verified": "2026-11-23",
+      "unverified": "Response nesting inferred from docs; no price published on the docs page read."
+    }
+  ],
   "removed": [
     {
       "provider": "openai",

@@ -1,5 +1,5 @@
-"""Google AI (Gemini API): chat, Nano Banana image gen/edit, Veo video, TTS,
-audio/video understanding & transcription.
+"""Google AI (Gemini API): chat, Nano Banana image gen/edit, Gemini Omni video,
+Lyria music, TTS, audio/video understanding & transcription.
 
 Docs: https://ai.google.dev/gemini-api/docs
 Auth: x-goog-api-key header (easy key drop-in from https://aistudio.google.com/apikey).
@@ -14,6 +14,10 @@ from ..core.http import ProviderError
 from .base import Adapter, CancelFn, ChatMessage, DeltaFn, ProgressFn
 from .tools import MAX_TOOL_ITERATIONS, Tool, ToolCall, ToolResult
 
+# The Interactions API (Gemini Omni video, Lyria music) is versioned by header.
+# The value comes from the Lyria docs page; the Omni page doesn't mention one.
+INTERACTIONS_REVISION = "2026-05-20"
+
 
 class GoogleAI(Adapter):
     name = "google"
@@ -24,6 +28,81 @@ class GoogleAI(Adapter):
 
     def _url(self, tail: str) -> str:
         return f"{self.base_url()}/v1beta/{tail.lstrip('/')}"
+
+    # --------------------------------------------------- Interactions API
+    def _interactions(self, model: str, input_, response_format: Optional[dict] = None,
+                      timeout: int = 900) -> dict:
+        """Omni renders SYNCHRONOUSLY - the one POST holds the connection open
+        until the video exists - hence the long default timeout (the shared
+        helper's 180 s would cut a normal render off, and a raw requests
+        timeout is not a ProviderError)."""
+        body: dict = {"model": model, "input": input_}
+        if response_format:
+            body["response_format"] = response_format
+        headers = {**self._headers(), "Api-Revision": INTERACTIONS_REVISION}
+        return http.request_json("POST", self._url("interactions"), headers=headers,
+                                 json_body=body, timeout=timeout)
+
+    @classmethod
+    def _find_blob(cls, node, kind: str) -> Optional[dict]:
+        """First `{"type": kind, "data"|"uri": ...}` content block anywhere in
+        an Interactions response. Walks the whole structure instead of
+        hard-coding steps[].content[] because the docs describe the nesting
+        only through examples and SDK convenience properties
+        (output_video / output_audio), and a rename of an outer key must not
+        turn a finished, paid render into "no video returned"."""
+        if isinstance(node, dict):
+            if node.get("type") == kind and (node.get("data") or node.get("uri")):
+                return node
+            direct = node.get(f"output_{kind}")
+            if isinstance(direct, dict) and (direct.get("data") or direct.get("uri")):
+                return direct
+            for value in node.values():
+                found = cls._find_blob(value, kind)
+                if found:
+                    return found
+        elif isinstance(node, list):
+            for value in node:
+                found = cls._find_blob(value, kind)
+                if found:
+                    return found
+        return None
+
+    def _save_blob(self, blob: dict, stem: str, ext: str, audio: bool = False) -> str:
+        """Inline base64 when present; otherwise stream the URI to disk WITH
+        the key (an authenticated Google endpoint, unlike a presigned CDN
+        link). Audio goes through the byte-sniffing saver so a WAV or MP3 gets
+        its real extension whichever one Lyria returned."""
+        if blob.get("data"):
+            raw = base64.b64decode(blob["data"])
+            return self._save_audio_bytes(raw, stem) if audio else self._save_bytes(raw, stem, ext)
+        uri = str(blob["uri"])
+        url = uri if uri.startswith("http") else self._url(uri)
+        out = self._out(stem, ext)
+        http.download(url, out, headers={"x-goog-api-key": self.key()})
+        return str(out)
+
+    def _omni_video(self, model: str, prompt: str, params: dict, image, progress) -> str:
+        fmt: dict = {"type": "video"}
+        for key in ("aspect_ratio", "resolution"):
+            if params.get(key):
+                fmt[key] = params[key]
+        duration = params.get("duration")
+        if duration not in (None, "", 0, -1):
+            fmt["duration"] = f"{int(float(duration))}s"
+        if image is None:
+            input_ = prompt
+        else:
+            input_ = [{"type": "image", "data": http.file_b64(image),
+                       "mime_type": http.guess_mime(image)},
+                      {"type": "text", "text": prompt}]
+        if progress:
+            progress(-1, "Gemini Omni rendering - one request, can take a few minutes")
+        data = self._interactions(model, input_, fmt)
+        blob = self._find_blob(data, "video")
+        if not blob:
+            raise ProviderError(f"Gemini Omni returned no video: {str(data)[:300]}")
+        return self._save_blob(blob, "omni", ".mp4")
 
     @staticmethod
     def _inline(path) -> dict:
@@ -167,6 +246,10 @@ class GoogleAI(Adapter):
                        image=None, progress: Optional[ProgressFn] = None,
                        should_cancel: Optional[CancelFn] = None) -> str:
         params = params or {}
+        if model.startswith("gemini-omni"):
+            # Not predictLongRunning: Google shut the Veo 3.1 preview ids down
+            # on 2026-10-22 and pointed at Omni, which is a different API.
+            return self._omni_video(model, prompt, params, image, progress)
         instance: dict = {"prompt": prompt}
         if image is not None:
             instance["image"] = {"bytesBase64Encoded": http.file_b64(image),
@@ -216,6 +299,24 @@ class GoogleAI(Adapter):
         return str(out)
 
     # ----------------------------------------------------------------- audio
+    def music(self, model: str, prompt: str, params: Optional[dict] = None,
+              progress: Optional[ProgressFn] = None,
+              should_cancel: Optional[CancelFn] = None) -> str:
+        """Lyria has no lyrics / instrumental / duration fields: everything is
+        steered through the one prompt, with lyrics written inline using
+        [Verse]/[Chorus] tags. The Audio Lab's separate Lyrics box is folded
+        into that prompt here. Blank lyrics -> Lyria writes its own; for an
+        instrumental, say so in the style prompt."""
+        lyrics = str((params or {}).get("lyrics") or "").strip()
+        text = f"{prompt}\n\nLyrics:\n{lyrics}" if lyrics else prompt
+        if progress:
+            progress(-1, "Lyria composing")
+        data = self._interactions(model, text)
+        blob = self._find_blob(data, "audio")
+        if not blob:
+            raise ProviderError(f"Lyria returned no audio: {str(data)[:300]}")
+        return self._save_blob(blob, "lyria", ".mp3", audio=True)
+
     def tts(self, model: str, text: str, voice: str = "", params: Optional[dict] = None) -> str:
         body = {
             "contents": [{"role": "user", "parts": [{"text": text}]}],

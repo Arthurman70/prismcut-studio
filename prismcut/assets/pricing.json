@@ -10,6 +10,7 @@
     "google::gemini-3.1-flash-image": { "unit": "per_image", "amount": 0.045, "confidence": "high", "note": "1K output; 2K is $0.067/image." },
     "google::gemini-3-pro-image": { "unit": "per_image", "amount": 0.134, "confidence": "high", "note": "1K/2K output; 4K is $0.24/image." },
     "google::gemini-3.1-flash-lite-image": { "unit": "per_image", "amount": 0.0336, "confidence": "high" },
+    "google::gemini-omni-1.2-flash": { "unit": "per_second", "amount": 0.07, "confidence": "medium", "note": "720p (the default), from Google's $12/1M output video tokens; 360p is about $0.023/s, 1080p $0.104/s, 4K $0.209/s." },
     "google::gemini-3.1-flash-tts-preview": { "unit": "per_1m_tokens", "input": 1.00, "output": 20.00, "confidence": "high", "note": "Output priced per audio token, not per character." },
 
     "openai::gpt-5.6-sol": { "unit": "per_1m_tokens", "input": 5.00, "output": 30.00, "confidence": "medium" },

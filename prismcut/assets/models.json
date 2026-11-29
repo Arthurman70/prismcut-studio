@@ -9,7 +9,7 @@
       "key_url": "https://aistudio.google.com/apikey",
       "base_url": "https://generativelanguage.googleapis.com",
       "doc_url": "https://ai.google.dev/gemini-api/docs",
-      "notes": "One key covers Gemini chat, Nano Banana image gen/edit, Veo video, TTS and transcription."
+      "notes": "One key covers Gemini chat, Nano Banana image gen/edit, Gemini Omni video, Lyria music, TTS and transcription."
     },
     "openai": {
       "label": "OpenAI",
@@ -2415,6 +2415,82 @@
         }
       ],
       "notes": "Conservative 6/8/10 second presets valid across resolutions. Native audio."
+    },
+    {
+      "id": "gemini-omni-1.2-flash",
+      "provider": "google",
+      "label": "Gemini Omni 1.2 Flash (video)",
+      "caps": [
+        "video_generate",
+        "image_to_video"
+      ],
+      "params": [
+        {
+          "name": "aspect_ratio",
+          "label": "Aspect Ratio",
+          "type": "choice",
+          "choices": [
+            "16:9",
+            "9:16"
+          ],
+          "default": "16:9"
+        },
+        {
+          "name": "resolution",
+          "label": "Resolution",
+          "type": "choice",
+          "choices": [
+            "360p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "default": "720p"
+        },
+        {
+          "name": "duration",
+          "label": "Duration (s)",
+          "type": "int",
+          "min": 3,
+          "max": 15,
+          "default": 10
+        }
+      ],
+      "notes": "Synchronous render - one request can take a few minutes. Google's replacement for the Veo 3.1 preview ids it shut down on 2026-10-22. Takes one starting image for image-to-video."
+    },
+    {
+      "id": "lyria-3.5",
+      "provider": "google",
+      "label": "Lyria 3.5 (music)",
+      "caps": [
+        "music"
+      ],
+      "params": [
+        {
+          "name": "lyrics",
+          "label": "Lyrics (blank = Lyria writes its own)",
+          "type": "text",
+          "default": ""
+        }
+      ],
+      "notes": "Full songs of about two minutes. Vocals and lyrics supported. For no singing, write \"instrumental only, no vocals\" in the style prompt. Output is SynthID-watermarked."
+    },
+    {
+      "id": "lyria-3-clip-preview",
+      "provider": "google",
+      "label": "Lyria 3 Clip (30 s music)",
+      "caps": [
+        "music"
+      ],
+      "params": [
+        {
+          "name": "lyrics",
+          "label": "Lyrics (blank = Lyria writes its own)",
+          "type": "text",
+          "default": ""
+        }
+      ],
+      "notes": "Fixed 30 second clips. Vocals and lyrics supported. For no singing, write \"instrumental only, no vocals\" in the style prompt. Output is SynthID-watermarked."
     }
   ]
 }
