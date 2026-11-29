@@ -409,3 +409,204 @@ def test_scribe_models_are_registered_for_captions(reg):
     assert {"elevenlabs::scribe_v3", "elevenlabs::scribe_v2"} <= keys
     for model_id in ("scribe_v3", "scribe_v2"):
         assert "transcribe" in reg.by_key(f"elevenlabs::{model_id}").caps
+
+
+# ================================================================ fit_image
+
+def _save_image(path, mode="RGB", size=(64, 48), color=(10, 120, 200)):
+    from PIL import Image
+    Image.new(mode, size, color).save(path)
+    return path
+
+
+def test_fit_image_returns_an_acceptable_small_file_untouched(tmp_path):
+    from prismcut.core import media
+    p = _save_image(tmp_path / "a.png")
+    raw, mime = media.fit_image(p, max_bytes=1_000_000)
+    assert raw == p.read_bytes() and mime == "image/png"
+
+
+def test_fit_image_reencodes_a_format_the_provider_does_not_accept(tmp_path):
+    import io
+    from PIL import Image
+    from prismcut.core import media
+    p = _save_image(tmp_path / "a.gif", mode="P", color=1)
+    raw, mime = media.fit_image(p, max_bytes=1_000_000)
+    assert mime == "image/jpeg" and Image.open(io.BytesIO(raw)).format == "JPEG"
+
+
+def test_fit_image_flattens_transparency_onto_white_instead_of_black(tmp_path):
+    import io
+    from PIL import Image
+    from prismcut.core import media
+    p = tmp_path / "t.png"
+    Image.new("RGBA", (40, 40), (255, 0, 0, 0)).save(p)   # fully transparent
+    raw, mime = media.fit_image(p, max_bytes=100_000, allowed=())   # allowed=() forces a re-encode
+    r, g, b = Image.open(io.BytesIO(raw)).convert("RGB").getpixel((5, 5))
+    assert mime == "image/jpeg" and min(r, g, b) > 240   # white, not the black a dropped alpha gives
+
+
+def test_fit_image_shrinks_a_big_noisy_image_until_it_fits(tmp_path):
+    import os
+    from PIL import Image
+    from prismcut.core import media
+    p = tmp_path / "noise.png"
+    Image.frombytes("RGB", (1600, 1600), os.urandom(1600 * 1600 * 3)).save(p)
+    assert p.stat().st_size > 3_300_000
+    raw, mime = media.fit_image(p, max_bytes=3_300_000)
+    assert mime == "image/jpeg" and len(raw) <= 3_300_000
+
+
+def test_fit_image_gives_up_with_a_clear_error_when_it_can_never_fit(tmp_path):
+    from prismcut.core import media
+    with pytest.raises(ValueError, match="after shrinking"):
+        media.fit_image(_save_image(tmp_path / "a.png", size=(300, 300)), max_bytes=50, allowed=())
+
+
+# ==================================================================== Runway
+
+RUNWAY_RATIOS = {   # the 24-value `ratio` enum quoted from Runway's own API reference
+    "992:432", "854:480", "752:560", "640:640", "560:752", "480:854", "1470:630", "1280:720",
+    "1112:834", "960:960", "834:1112", "720:1280", "2206:946", "1920:1080", "1664:1248",
+    "1440:1440", "1248:1664", "1080:1920", "3840:1646", "3840:2160", "3840:2880", "3840:3840",
+    "2880:3840", "2160:3840"}
+
+
+def runway_ok(net, status="SUCCEEDED", **extra):
+    net.on("POST", "/v1/", {"id": "task-1", "estimatedCost": {"credits": 150}})
+    net.on("GET", "/v1/tasks/task-1", {"id": "task-1", "status": status, **extra})
+    net.on("GET", "cdn.example.com", MP4)
+
+
+def test_runway_ratio_table_is_exactly_the_documented_enum():
+    from prismcut.providers.runway import RATIOS
+    flat = [v for row in RATIOS.values() for v in row]
+    assert len(flat) == len(set(flat)) == 24 and set(flat) == RUNWAY_RATIOS
+
+
+def test_runway_text_to_video_request(net, adapter):
+    runway_ok(net, output=["https://cdn.example.com/out.mp4"])
+    out = adapter("runway").generate_video(
+        "seedance2_5", "a lighthouse at dusk",
+        {"aspect_ratio": "9:16", "resolution": "720p", "duration": 8, "audio": False})
+    call = net.calls[0]
+    assert call["url"] == "https://api.dev.runwayml.com/v1/text_to_video"
+    assert call["headers"] == {"Authorization": "Bearer test-key", "X-Runway-Version": "2024-11-06",
+                               "Content-Type": "application/json"}
+    assert call["json_body"] == {"model": "seedance2_5", "promptText": "a lighthouse at dusk",
+                                 "ratio": "720:1280", "duration": 8, "audio": False}
+    assert out.endswith(".mp4") and Path(out).read_bytes() == MP4
+
+
+def test_runway_image_to_video_sends_the_start_image_as_a_data_uri(net, adapter, tmp_path):
+    runway_ok(net, output=["https://cdn.example.com/out.mp4"])
+    adapter("runway").generate_video("seedance2_5", "slow push in", {}, image=png(tmp_path))
+    call = net.calls[0]
+    assert call["url"].endswith("/v1/image_to_video")
+    assert call["json_body"]["promptImage"] == f"data:image/png;base64,{b64(PNG)}"
+    assert call["json_body"]["ratio"] == "1280:720"   # 16:9 at 720p by default
+
+
+def test_runway_recompresses_a_start_image_over_the_data_uri_cap(net, adapter, tmp_path):
+    import os
+    from PIL import Image
+    runway_ok(net, output=["https://cdn.example.com/out.mp4"])
+    big = tmp_path / "big.png"
+    Image.frombytes("RGB", (1600, 1600), os.urandom(1600 * 1600 * 3)).save(big)
+    adapter("runway").generate_video("seedance2_5", "p", {}, image=big)
+    uri = net.calls[0]["json_body"]["promptImage"]
+    assert uri.startswith("data:image/jpeg;base64,")
+    assert len(base64.b64decode(uri.split(",", 1)[1])) <= 3_300_000
+
+
+def test_runway_polls_through_pending_throttled_and_running(net, adapter):
+    net.on("POST", "/v1/", {"id": "task-1"})
+    net.on("GET", "/v1/tasks/task-1", {"status": "PENDING"}, {"status": "THROTTLED"},
+           {"status": "RUNNING"}, {"status": "SUCCEEDED", "output": ["https://cdn.example.com/o.mp4"]})
+    net.on("GET", "cdn.example.com", MP4)
+    out = adapter("runway").generate_video("seedance2_5", "p", {})
+    assert len(net.to("/v1/tasks/task-1")) == 4 and Path(out).read_bytes() == MP4
+    assert net.to("/v1/tasks/task-1")[0]["headers"]["X-Runway-Version"] == "2024-11-06"
+
+
+def test_runway_downloads_the_signed_output_url_without_the_api_key(net, adapter):
+    runway_ok(net, output=["https://cdn.example.com/o.mp4?_jwt=abc"])
+    adapter("runway").generate_video("seedance2_5", "p", {})
+    download = net.to("cdn.example.com")[0]
+    assert download["kind"] == "download" and "headers" not in download
+
+
+def test_runway_failure_surfaces_the_reason_and_code(net, adapter):
+    runway_ok(net, status="FAILED", failure="Could not process the input image",
+              failureCode="ASSET.INVALID")
+    with pytest.raises(ProviderError, match=r"Could not process the input image \(ASSET.INVALID\)") as err:
+        adapter("runway").generate_video("seedance2_5", "p", {})
+    never_moderation(err.value)
+
+
+def test_runway_genuine_content_failures_do_look_like_moderation_on_purpose(net, adapter):
+    """SAFETY.* IS a content rejection, so the pipeline's one-shot rewrite-and-
+    retry is exactly right for it (and only for it)."""
+    runway_ok(net, status="FAILED", failure="Input text flagged", failureCode="SAFETY.INPUT.TEXT")
+    with pytest.raises(ProviderError) as err:
+        adapter("runway").generate_video("seedance2_5", "p", {})
+    assert _is_moderation_failure(str(err.value))
+
+
+def test_runway_cancelled_task_is_an_error(net, adapter):
+    runway_ok(net, status="CANCELLED")
+    with pytest.raises(ProviderError, match="cancelled"):
+        adapter("runway").generate_video("seedance2_5", "p", {})
+
+
+def test_runway_poll_survives_a_dropped_connection(net, adapter):
+    net.on("POST", "/v1/", {"id": "task-1"})
+    net.on("GET", "/v1/tasks/task-1", NetworkError("blip"),
+           {"status": "SUCCEEDED", "output": ["https://cdn.example.com/o.mp4"]})
+    net.on("GET", "cdn.example.com", MP4)
+    adapter("runway").generate_video("seedance2_5", "p", {})
+    assert len(net.to("/v1/text_to_video")) == 1   # the paid submit was NOT repeated
+
+
+def test_runway_unsupported_frame_size_lists_the_choices(adapter):
+    with pytest.raises(ProviderError, match="16:9, 9:16, 1:1, 4:3, 3:4, 21:9") as err:
+        adapter("runway").generate_video("seedance2_5", "p", {"aspect_ratio": "adaptive"})
+    never_moderation(err.value)
+    with pytest.raises(ProviderError, match="480p, 720p, 1080p, 4k"):
+        adapter("runway").generate_video("seedance2_5", "p", {"resolution": "8k"})
+
+
+def test_runway_sends_only_the_fields_that_were_given(net, adapter):
+    runway_ok(net, output=["https://cdn.example.com/o.mp4"])
+    adapter("runway").generate_video("gen4.5", "p", {"ratio": "1280:720", "duration": None})
+    assert net.calls[0]["json_body"] == {"model": "gen4.5", "promptText": "p", "ratio": "1280:720"}
+
+
+def test_runway_missing_task_id_is_an_error(net, adapter):
+    net.on("POST", "/v1/", {})
+    with pytest.raises(ProviderError, match="task id"):
+        adapter("runway").generate_video("seedance2_5", "p", {})
+
+
+def test_runway_success_without_an_output_url_is_an_error(net, adapter):
+    runway_ok(net, status="SUCCEEDED", output=[])
+    with pytest.raises(ProviderError, match="output URL"):
+        adapter("runway").generate_video("seedance2_5", "p", {})
+
+
+def test_runway_unreadable_start_image_is_a_clear_error(adapter, tmp_path):
+    junk = tmp_path / "junk.png"
+    junk.write_bytes(b"not an image" * 400_000)   # over the cap, and not decodable
+    with pytest.raises(ProviderError, match="can't use that start image"):
+        adapter("runway").generate_video("seedance2_5", "p", {}, image=junk)
+
+
+def test_runway_catalog_entry_and_default_price(reg):
+    m = reg.by_key("runway::seedance2_5")
+    assert {"video_generate", "image_to_video"} <= set(m.caps)
+    params = {p["name"]: p for p in m.params}
+    assert set(params) == {"aspect_ratio", "resolution", "duration", "audio"}
+    assert (params["duration"]["min"], params["duration"]["max"]) == (4, 30)
+    assert params["resolution"]["default"] == "720p"
+    assert cost_estimator.estimate_cost(m, m.default_params()) == pytest.approx(1.50)   # 5 s at $0.30
+    assert reg.provider("runway").key_env == "RUNWAYML_API_SECRET"

@@ -116,6 +116,14 @@
       "base_url": "https://api.meta.ai",
       "doc_url": "https://dev.meta.ai/docs",
       "notes": "Muse Standard mode: chat, images and transcription. Use your Meta Model API key. Muse Code subscriptions do not replace API billing."
+    },
+    "runway": {
+      "label": "Runway",
+      "key_env": "RUNWAYML_API_SECRET",
+      "key_url": "https://dev.runwayml.com/",
+      "base_url": "https://api.dev.runwayml.com",
+      "doc_url": "https://docs.dev.runwayml.com/",
+      "notes": "Experimental - not live-tested. Seedance 2.5 video through Runway's developer API. API credits are bought separately from a Runway plan (minimum $10)."
     }
   },
   "models": [
@@ -2557,6 +2565,58 @@
       ],
       "params": [],
       "notes": "The model id used in ElevenLabs' own API examples. Returns word-level timestamps; PrismCut groups them into caption segments. Accepts audio or video files directly (up to 5 GB)."
+    },
+    {
+      "id": "seedance2_5",
+      "provider": "runway",
+      "label": "Seedance 2.5 (via Runway)",
+      "caps": [
+        "video_generate",
+        "image_to_video"
+      ],
+      "params": [
+        {
+          "name": "aspect_ratio",
+          "label": "Aspect Ratio",
+          "type": "choice",
+          "choices": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "4:3",
+            "3:4",
+            "21:9"
+          ],
+          "default": "16:9"
+        },
+        {
+          "name": "resolution",
+          "label": "Resolution",
+          "type": "choice",
+          "choices": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "default": "720p"
+        },
+        {
+          "name": "duration",
+          "label": "Duration (s)",
+          "type": "int",
+          "min": 4,
+          "max": 30,
+          "default": 5
+        },
+        {
+          "name": "audio",
+          "label": "Generate audio",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "notes": "4-30 s, native audio. 480p-4K, six aspect ratios. Priced $0.20/s (480p), $0.30/s (720p), $0.68/s (1080p), $1.10/s (4K) with an 80-credit ($0.80) minimum per generation. Other Runway models can be added in Model Manager if they take the same fields."
     }
   ]
 }

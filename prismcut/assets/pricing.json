@@ -68,6 +68,8 @@
     "replicate::minimax/music-2.6": { "unit": "per_generation", "amount": 0.15, "confidence": "high" },
     "replicate::sync/lipsync-2-pro": { "unit": "per_minute", "amount": 4.50, "confidence": "low", "note": "Reported range ≈$4.00-4.98/min." },
 
+    "runway::seedance2_5": { "unit": "per_second", "amount": 0.30, "confidence": "high", "note": "720p (the default) at $0.01 per credit; 480p $0.20/s, 1080p $0.68/s, 4K $1.10/s. 80-credit ($0.80) minimum per generation." },
+
     "elevenlabs::eleven_v3": { "unit": "per_1k_chars", "amount": 0.10, "confidence": "high" },
     "elevenlabs::eleven_multilingual_v2": { "unit": "per_1k_chars", "amount": 0.10, "confidence": "high" },
     "elevenlabs::eleven-music": { "unit": "per_minute", "amount": 0.15, "confidence": "high" },

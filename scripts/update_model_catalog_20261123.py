@@ -116,6 +116,22 @@ for mid, label, note in (('scribe_v3', 'Scribe v3 (speech-to-text)', 'The most a
         unverified='scribe_v3 is taken from the models overview page (the convert page examples use '
                    'scribe_v2); no speech-to-text price was read.')
 
+# --- Runway (new provider) -----------------------------------------------------------------------
+provider('runway', label='Runway', key_env='RUNWAYML_API_SECRET', key_url='https://dev.runwayml.com/',
+         base_url='https://api.dev.runwayml.com', doc_url='https://docs.dev.runwayml.com/',
+         notes='Experimental - not live-tested. Seedance 2.5 video through Runway\'s developer API. '
+               'API credits are bought separately from a Runway plan (minimum $10).')
+add('runway', 'seedance2_5', 'Seedance 2.5 (via Runway)', ['video_generate', 'image_to_video'],
+    'https://docs.dev.runwayml.com/api.md',
+    params=[choice('aspect_ratio', ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']),
+            choice('resolution', ['480p', '720p', '1080p', '4k'], '720p'),
+            integer('duration', 4, 30, 5, label='Duration (s)'), boolean('audio', True, 'Generate audio')],
+    notes='4-30 s, native audio. 480p-4K, six aspect ratios. Priced $0.20/s (480p), $0.30/s (720p), '
+          '$0.68/s (1080p), $1.10/s (4K) with an 80-credit ($0.80) minimum per generation. Other Runway '
+          'models can be added in Model Manager if they take the same fields.',
+    unverified='The create-call response is read for `id` only; the reference page did not state the '
+               'ratio enum per resolution tier (the tier mapping is inferred from the short side).')
+
 data['version'] = 5
 data['updated'] = '2026-11-29'
 path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

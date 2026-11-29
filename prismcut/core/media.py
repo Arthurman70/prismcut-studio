@@ -268,3 +268,44 @@ def pcm_to_wav(pcm: bytes, out_path: Path, rate: int = 24000, channels: int = 1,
         w.setframerate(rate)
         w.writeframes(pcm)
     return out_path
+
+
+def fit_image(path, max_bytes: int,
+              allowed: tuple = ("image/jpeg", "image/png", "image/webp")) -> tuple[bytes, str]:
+    """(bytes, mime) for a start image a video API will accept.
+
+    Several providers cap an inline image (Runway: ~3.3 MB binary, Vidu: 10 MB)
+    and accept only some formats - while the pipeline hands over whatever
+    the image model made, often a multi-megabyte PNG. An already-acceptable
+    file is returned untouched. Otherwise it is re-encoded as JPEG (flattening
+    any transparency onto white, since JPEG has none), shrinking in steps
+    until it fits. Raises ValueError if it never does."""
+    import io
+    import mimetypes
+
+    from PIL import Image
+
+    p = Path(path)
+    raw = p.read_bytes()
+    mime = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
+    if mime in allowed and len(raw) <= max_bytes:
+        return raw, mime
+
+    img = Image.open(io.BytesIO(raw))
+    img.load()
+    if img.mode != "RGB":
+        if img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info:
+            img = img.convert("RGBA")
+            flat = Image.new("RGB", img.size, (255, 255, 255))
+            flat.paste(img, mask=img.split()[-1])
+            img = flat
+        else:
+            img = img.convert("RGB")
+    for scale in (1.0, 0.8, 0.6, 0.45, 0.3, 0.2):
+        frame = img if scale == 1.0 else img.resize(
+            (max(1, round(img.width * scale)), max(1, round(img.height * scale))), Image.LANCZOS)
+        buf = io.BytesIO()
+        frame.save(buf, "JPEG", quality=88, optimize=True)
+        if buf.tell() <= max_bytes:
+            return buf.getvalue(), "image/jpeg"
+    raise ValueError(f"the image is still over {max_bytes / 1_000_000:.1f} MB after shrinking it")
