@@ -665,9 +665,9 @@ class PipelineRun(QObject):
         immediately - only reachable when MoviePipeline.auto_captions is
         on. Model resolution mirrors main_window.py's own
         _generate_captions() exactly (capability-flag lookup, prefer a
-        configured key) rather than hardcoding a provider - real
-        transcribe_segments support exists only for openai::whisper-1 as
-        of this writing, but nothing here assumes that won't change. Fails
+        configured key) rather than hardcoding a provider - Whisper,
+        ElevenLabs Scribe, Deepgram and AssemblyAI all qualify, and a new
+        one needs no change here. Fails
         soft - a missing/failed transcript must not fail the audio stage
         itself, exactly like a failed lip-sync pass still keeps the plain
         video rather than losing the scene."""

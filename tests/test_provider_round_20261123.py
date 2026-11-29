@@ -1256,3 +1256,57 @@ def test_inworld_catalog_entries(reg):
     assert {"inworld::inworld-tts-2", "inworld::inworld-tts-2-flash"} <= tts
     voice = next(p for p in reg.by_key("inworld::inworld-tts-2").params if p["name"] == "voice")
     assert voice["default"] == "Ashley"
+
+
+# ===================================================== cross-cutting guarantees
+
+NEW_ADAPTER_MODULES = ("runway", "vidu", "luma", "openrouter", "cartesia", "deepgram",
+                       "assemblyai", "inworld")
+
+
+def _error_literals(module_name: str):
+    """Every string literal passed to a ProviderError/NotSupported call in a module."""
+    import ast
+    import importlib
+    import inspect
+    tree = ast.parse(inspect.getsource(importlib.import_module(f"prismcut.providers.{module_name}")))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", "")) in (
+                "ProviderError", "NotSupported"):
+            for part in ast.walk(node):
+                if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                    yield part.value
+
+
+@pytest.mark.parametrize("module_name", NEW_ADAPTER_MODULES)
+def test_no_adapter_error_text_can_be_mistaken_for_a_moderation_rejection(module_name):
+    """pipeline_orchestrator._is_moderation_failure() substring-matches the error
+    text; a hit makes the pipeline rewrite the prompt with an LLM and submit a
+    SECOND paid job. An ordinary failure (bad key, oversize image, network) must
+    never contain one of those words. The one deliberate exception is Luma's
+    content_moderated code, which IS a content rejection."""
+    from prismcut.core.pipeline_orchestrator import _MODERATION_HINTS
+    for literal in _error_literals(module_name):
+        for hint in _MODERATION_HINTS:
+            if hint in literal.lower():
+                assert (module_name, literal) == ("luma", "Luma stopped this generation: content moderation ("), \
+                    f"{module_name}: {literal!r} contains {hint!r}"
+
+
+def test_the_scan_really_sees_error_literals():
+    """Guards the guard: an AST walk that silently finds nothing would pass forever."""
+    assert any("task id" in s for s in _error_literals("runway"))
+    assert any("content moderation" in s for s in _error_literals("luma"))
+
+
+def test_every_new_provider_is_wired_end_to_end(reg):
+    """models.json provider block + adapter class + at least one model + a key env var,
+    and marked experimental so users are not told it is verified."""
+    from prismcut.providers import adapter_class
+    for name in ("runway", "vidu", "luma_agents", "openrouter", "cartesia", "deepgram",
+                 "assemblyai", "inworld"):
+        spec = reg.provider(name)
+        assert spec is not None and spec.key_env and spec.base_url and spec.doc_url, name
+        assert adapter_class(name).name == name
+        assert any(m.provider == name for m in reg.models), name
+        assert "not live-tested" in spec.notes, name

@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "prismcut-studio"
 version = "1.9.0"
-description = "Open-source AI photo, video & audio studio - bring your own API keys (Gemini/Nano Banana, Veo, Sora, Grok Imagine, MiniMax Hailuo, Seedance, FLUX, Stability, ElevenLabs and more)"
+description = "Open-source AI photo, video & audio studio - bring your own API keys (Gemini/Nano Banana/Omni, Grok Imagine, MiniMax Hailuo, Seedance, Runway, Vidu, Luma, FLUX, Stability, ElevenLabs and more)"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 authors = [{ name = "PrismCut contributors" }]
-keywords = ["ai", "video-editor", "photo-editor", "gemini", "nano-banana", "veo", "sora", "kdenlive"]
+keywords = ["ai", "video-editor", "photo-editor", "gemini", "nano-banana", "runway", "kdenlive"]
 dependencies = [
     "PySide6>=6.6",
     "requests>=2.31",

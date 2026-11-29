@@ -87,8 +87,8 @@ class NewPipelineDialog(QDialog):
         # Opt-in, not on by default: a real (if cheap) automatic per-scene
         # API call this codebase would otherwise gate carefully - must not
         # silently fire just because a caption-capable key happens to be
-        # configured. Real transcribe_segments support exists only for
-        # openai::whisper-1 as of this writing (every other provider raises
+        # configured. transcribe_segments is supported by OpenAI Whisper,
+        # ElevenLabs Scribe, Deepgram and AssemblyAI (the rest raise
         # NotSupported) - disabled with an explanatory tooltip rather than
         # hidden outright if no such model is configured, so the checkbox
         # itself still documents the feature exists.
@@ -98,10 +98,12 @@ class NewPipelineDialog(QDialog):
         self.auto_captions_check.setToolTip(
             "Transcribes each scene's narration once generated, feeding it back as timing/"
             "lyric guidance for that scene's video prompt and optionally burning captions "
-            "onto the final export (toggle in the Assemble tab). Needs a transcription-"
-            "capable model - currently only OpenAI's Whisper." if has_caption_model else
-            "Needs a transcription-capable model with a configured API key (currently only "
-            "OpenAI's Whisper) - add one under AI ▸ API Keys… to enable this.")
+            "onto the final export (toggle in the Assemble tab). Uses whichever of OpenAI "
+            "Whisper, ElevenLabs Scribe, Deepgram or AssemblyAI you have a key for."
+            if has_caption_model else
+            "Needs a transcription model with timestamps and a configured API key (OpenAI "
+            "Whisper, ElevenLabs Scribe, Deepgram or AssemblyAI) - add one under "
+            "AI ▸ API Keys… to enable this.")
         form.addRow("", self.auto_captions_check)
 
         # Reference "cast" - uploaded once for the whole movie, merged into

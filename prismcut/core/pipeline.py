@@ -166,9 +166,9 @@ class MoviePipeline:
     # generation doesn't have).
     video_concurrency: int = 1
     # Opt-in: automatically transcribe each scene's narration audio once it
-    # generates (needs a transcribe_segments-capable model - real support
-    # exists only for openai::whisper-1 as of this writing, every other
-    # provider raises NotSupported). A real, if cheap, per-scene API spend
+    # generates (needs a transcribe_segments-capable model: OpenAI Whisper,
+    # ElevenLabs Scribe, Deepgram or AssemblyAI - every other provider
+    # raises NotSupported). A real, if cheap, per-scene API spend
     # this codebase would otherwise gate carefully - default False so it
     # never fires just because a user happens to have an OpenAI key.
     # Powers Scene.caption_segments, which in turn feeds lyric-guidance

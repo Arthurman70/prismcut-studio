@@ -29,7 +29,7 @@ class ModelEditDialog(QDialog):
         for name, spec in registry.providers.items():
             self.provider.addItem(f"{spec.label} ({name})", name)
         self.model_id = QLineEdit()
-        self.model_id.setPlaceholderText("exact API model id, e.g. veo-4.0-generate-preview")
+        self.model_id.setPlaceholderText("exact API model id, e.g. gemini-omni-1.2-flash")
         self.label_edit = QLineEdit()
         self.caps_boxes = {}
         caps_row = QHBoxLayout()

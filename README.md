@@ -13,8 +13,8 @@
 A native desktop app (Qt, ships as a Windows `.exe`) that fuses a
 Kdenlive-style editing workflow with the latest generative AI APIs: chat with
 any model, generate and edit images with one-click **Nano Banana** tools, render
-video with **Veo / Sora / Grok Imagine / Hailuo / Seedance / Kling / Wan / LTX**, and
-score it with **ElevenLabs / MiniMax / Suno** music — all from a multi-track
+video with **Gemini Omni / Grok Imagine / Hailuo / Seedance / Kling / Wan / LTX / Runway / Vidu / Luma**, and
+score it with **ElevenLabs / MiniMax / Lyria / Stable Audio / Suno** music — all from a multi-track
 timeline with audio mixing and ffmpeg export.
 
 ## Screenshots
@@ -45,25 +45,45 @@ timeline with audio mixing and ffmpeg export.
 - **AI Chat**: full chat panel with a model toggle populated from every configured provider, streaming responses, system prompt + temperature, saved conversations, and image/audio/video attachments encoded correctly per provider
 - **Audio Lab**: mixer (faders/pan/mute/solo), waveforms, normalize, fades, plus AI TTS voices, music generation, sound effects and transcription straight into the bin
 
-**Provider adapters (14 + custom)**
+**Provider adapters (22 + custom)**
 
 | Provider | Chat | Image gen | Image edit | Video | TTS | Music | SFX | STT |
 |---|---|---|---|---|---|---|---|---|
-| Google AI (Gemini · Nano Banana · Veo) | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ |
-| OpenAI (GPT · gpt-image · Sora 2) | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ |
+| Google AI (Gemini · Nano Banana · Gemini Omni · Lyria) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ |
+| OpenAI (GPT · gpt-image) | ✅ | ✅ | ✅ | — | ✅ | — | — | ✅ |
 | Anthropic Claude | ✅ | — | — | — | — | — | — | — |
 | Meta (Muse) | ✅ | ✅ | ✅ | — | — | — | — | ✅ |
 | xAI (Grok · Grok Imagine) | ✅ | ✅ | ✅ | ✅ | — | — | — | — |
 | DeepSeek | ✅ | — | — | — | — | — | — | — |
 | MiniMax (Hailuo 03 "H3" · Music · Speech) | ✅ | — | — | ✅ | ✅ | ✅ | — | — |
 | Seedance 2.0 (BytePlus Ark) | — | — | — | ✅ | — | — | — | — |
-| Stability AI | — | ✅ | ✅ | — | — | — | — | — |
+| Stability AI (Stable Image · Stable Audio) | — | ✅ | ✅ | — | — | ✅ | ✅ | — |
 | Black Forest Labs (FLUX 2 · Kontext) | — | ✅ | ✅ | — | — | — | — | — |
 | fal.ai (aggregator: Kling, WAN, LTX…) | — | ✅ | ✅ | ✅ | — | ✅ | — | — |
 | Replicate (aggregator) | — | ✅ | — | ✅ | — | ✅ | — | — |
-| ElevenLabs | — | — | — | — | ✅ | ✅ | ✅ | — |
+| ElevenLabs (voices · music · SFX · Scribe) | — | — | — | — | ✅ | ✅ | ✅ | ✅ |
 | Suno (community gateway, experimental) | — | — | — | — | — | ✅ | — | — |
-| Custom OpenAI-compatible (OpenRouter, Groq, Ollama…) | ✅ | — | — | — | — | — | — | — |
+| Runway (Seedance 2.5) | — | — | — | ✅ | — | — | — | — |
+| Vidu (Q3) | — | — | — | ✅ | — | — | — | — |
+| Luma Agents API (Ray 3.2) | — | — | — | ✅ | — | — | — | — |
+| OpenRouter (hosted video models) | — | — | — | ✅ | — | — | — | — |
+| Cartesia (Sonic) | — | — | — | — | ✅ | — | — | — |
+| Deepgram (Aura-2 · Nova-3) | — | — | — | — | ✅ | — | — | ✅ |
+| AssemblyAI | — | — | — | — | — | — | — | ✅ |
+| Inworld | — | — | — | — | ✅ | — | — | — |
+| Custom OpenAI-compatible (OpenRouter chat, Groq, Ollama…) | ✅ | — | — | — | — | — | — | — |
+
+The November 2026 update adds **eight providers** — Runway, Vidu, Luma and
+OpenRouter for video; Cartesia, Deepgram, AssemblyAI and Inworld for speech —
+plus Gemini Omni video and Lyria music on your Gemini key, Stable Audio on your
+Stability key, and ElevenLabs Scribe transcription. Captions no longer need
+OpenAI: Whisper, Scribe, Deepgram and AssemblyAI can all feed them. It also
+removes models their providers have shut down: OpenAI's Sora 2 (2026-09-24) and
+Google's Veo 3.1 preview ids (2026-10-22). **Every new adapter was built from the
+vendor's own documentation and covered by mocked tests; none has been run against
+a live account yet**, so each is marked experimental — see
+[the model update notes](docs/model-update-20261123.md) for sources and the exact
+details that could not be verified.
 
 The October 22, 2026 update adds **36 model entries**, for **98 bundled models**.
 These include Meta Muse, GPT-6 and GPT Image 2.5, Claude 5.5 / Fable,
@@ -156,7 +176,7 @@ prismcut/
   queue** with progress + cancel — the UI never blocks.
 - Media in/out is handled per provider: base64 inline data for Gemini,
   multipart for OpenAI edits/Whisper, data-URIs for fal/MiniMax first-frames,
-  hex-decoding for MiniMax audio, signed-URL downloads for FLUX/Veo/Sora.
+  hex-decoding for MiniMax audio, signed-URL downloads for FLUX/Runway/Luma/Vidu.
 - Projects save as JSON (`.pcut`), media stays referenced in place; generated
   assets land in the app data dir and the bin's *AI Generated* group.
 

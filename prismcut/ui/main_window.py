@@ -443,8 +443,8 @@ class MainWindow(QMainWindow):
                                                 type("s", (), {"key_env": ""})).key_env)),
                      models[0] if models else None)
         if model is None:
-            self.toast("No caption-capable transcription model available (needs Whisper).",
-                       "error", 8000)
+            self.toast("No caption-capable transcription model available (add a key for "
+                       "Whisper, ElevenLabs Scribe, Deepgram or AssemblyAI).", "error", 8000)
             return
         adapter = self.get_adapter(model.provider)
         path = item.path
