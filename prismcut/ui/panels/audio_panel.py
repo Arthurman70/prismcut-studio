@@ -239,6 +239,10 @@ class AudioPanel(QWidget):
                            "auto-added at the playhead from its context menu).", dim=True))
         av.addStretch(1)
         right.addTab(ai_page, "AI audio")
+        # Everything model-dependent (voice list, lyrics box, duration range)
+        # must follow the MODEL, not just the kind - otherwise switching from
+        # Gemini to Cartesia would send "Kore" as a Cartesia voice id.
+        self.ai_model.currentIndexChanged.connect(self._ai_model_changed)
         self._ai_kind_changed(0)
         self.refresh_tracks()
         # Deliberately just adds to the bin, not auto-transcribing - this is
@@ -360,7 +364,49 @@ class AudioPanel(QWidget):
         self.ai_text.setPlaceholderText(ph)
         self.ai_go.setText({"tts": "🎙 Generate speech", "music": "🎵 Generate music",
                             "sfx": "💥 Generate SFX", "transcribe": "📝 Transcribe file…"}[kind])
+        self._ai_model_changed()
+
+    @staticmethod
+    def _duration_limits(spec: dict) -> tuple[float, float]:
+        """The (min, max) seconds a model's own `duration` param allows. A
+        non-positive min is an "auto" sentinel (e.g. -1), not a real floor."""
+        if spec.get("type") == "choice":
+            try:
+                nums = [float(c) for c in spec.get("choices", [])]
+            except (TypeError, ValueError):
+                nums = []
+            if nums:
+                return min(nums), max(nums)
+            return 1.0, 300.0
+        lo = float(spec.get("min", 1.0))
+        hi = float(spec.get("max", 300.0))
+        return (lo if lo > 0 else 1.0), max(hi, 1.0)
+
+    def _ai_model_changed(self, *_args):
+        kind = ["tts", "music", "sfx", "transcribe"][self.ai_kind.currentIndex()]
         self._fill_voices(kind)
+        model = self.ai_model.current_model()
+        declared = {p.get("name"): p for p in (model.params if model else [])}
+
+        # Lyrics only mean something to a model that takes them; for the rest
+        # (Stable Audio, Eleven Music) typed lyrics used to be dropped silently.
+        takes_lyrics = "lyrics" in declared
+        note = "" if takes_lyrics else ("This model has no lyrics input - it is steered "
+                                        "by the style prompt alone.")
+        for w in (self.ai_lyrics, self.ai_lyrics_label):
+            w.setEnabled(takes_lyrics)
+            w.setToolTip(note)
+
+        spec = declared.get("duration")
+        if spec:
+            lo, hi = self._duration_limits(spec)
+            self.ai_duration.setRange(lo, hi)   # also clamps the current value
+            self.ai_duration.setEnabled(True)
+            self.ai_duration.setToolTip(f"This model accepts {lo:g}-{hi:g} s.")
+        else:
+            self.ai_duration.setRange(1, 300)
+            self.ai_duration.setEnabled(False)
+            self.ai_duration.setToolTip("This model chooses its own length.")
 
     def _fill_voices(self, kind: str):
         self.ai_voice.clear()
@@ -428,7 +474,7 @@ class AudioPanel(QWidget):
                 return adapter.music(model.id, text, self._music_params(model, duration, lyrics),
                                      progress=job.progress,
                                      should_cancel=lambda: job.cancelled)
-            return adapter.sound_effect(model.id, text, {"duration": duration})
+            return adapter.sound_effect(model.id, text, self._sfx_params(model, duration))
 
         self.jobs.submit(f"{kind.upper()}: {text[:32]}… · {model.display}", work, kind="audio",
                          on_done=lambda out: (self.resultReady.emit(str(out), meta),
@@ -447,9 +493,17 @@ class AudioPanel(QWidget):
         doesn't declare it - a real latent bug for any generic-forwarding
         provider, not just a new-model concern."""
         names = {p.get("name") for p in model.params}
-        params = {"lyrics": lyrics}
+        params = {}
+        if "lyrics" in names:
+            params["lyrics"] = lyrics
         if "duration" in names:
             params["duration"] = duration
         if "is_instrumental" in names:
             params["is_instrumental"] = not bool(lyrics)
         return params
+
+    @staticmethod
+    def _sfx_params(model, duration: float) -> dict:
+        """Same rule as _music_params: only fields the model declares."""
+        return {"duration": duration} if any(
+            p.get("name") == "duration" for p in model.params) else {}

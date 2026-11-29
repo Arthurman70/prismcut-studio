@@ -16,6 +16,9 @@ import requests
 DEFAULT_TIMEOUT = 180
 
 
+_TRANSIENT_STATUS = (408, 425, 429, 500, 502, 503, 504)
+
+
 class ProviderError(RuntimeError):
     """Raised for any provider/API failure with a human-readable message."""
 
@@ -23,6 +26,21 @@ class ProviderError(RuntimeError):
         super().__init__(message)
         self.status = status
         self.detail = detail
+
+    @property
+    def transient(self) -> bool:
+        """Worth retrying an idempotent poll: a server hiccup or throttle, not
+        a job the provider actually reported as failed (those carry no HTTP
+        status) and not a request the provider refused (4xx)."""
+        return self.status in _TRANSIENT_STATUS
+
+
+class NetworkError(ProviderError):
+    """The connection failed or timed out before any HTTP response arrived."""
+
+    @property
+    def transient(self) -> bool:
+        return True
 
 
 class NotSupported(ProviderError):
@@ -51,13 +69,29 @@ def _raise_for(resp: requests.Response) -> None:
             msg = err.get("message") or err.get("status_msg") or err.get("msg")
         elif isinstance(err, str):
             msg = err
+        # Some APIs (Runway) put the actionable part - which field was wrong -
+        # in a sibling "issues" array and leave "error" a generic sentence.
+        if msg and detail.get("issues"):
+            msg = f"{msg} - {_short(detail['issues'], 300)}"
     raise ProviderError(f"HTTP {resp.status_code}: {msg or _short(detail)}", resp.status_code, detail)
+
+
+def _host(url: str) -> str:
+    return url.split("//", 1)[-1].split("/", 1)[0]
+
+
+def _network_error(url: str, exc: Exception) -> NetworkError:
+    return NetworkError(f"Network error talking to {_host(url)} ({type(exc).__name__}) - "
+                        "check your connection and try again.")
 
 
 def request_json(method: str, url: str, *, headers=None, json_body=None, data=None,
                  files=None, params=None, timeout: int = DEFAULT_TIMEOUT) -> dict:
-    resp = requests.request(method, url, headers=headers, json=json_body, data=data,
-                            files=files, params=params, timeout=timeout)
+    try:
+        resp = requests.request(method, url, headers=headers, json=json_body, data=data,
+                                files=files, params=params, timeout=timeout)
+    except requests.exceptions.RequestException as exc:
+        raise _network_error(url, exc) from exc
     _raise_for(resp)
     if not resp.content:
         return {}
@@ -69,8 +103,11 @@ def request_json(method: str, url: str, *, headers=None, json_body=None, data=No
 
 def request_bytes(method: str, url: str, *, headers=None, json_body=None, data=None,
                   files=None, params=None, timeout: int = DEFAULT_TIMEOUT) -> bytes:
-    resp = requests.request(method, url, headers=headers, json=json_body, data=data,
-                            files=files, params=params, timeout=timeout)
+    try:
+        resp = requests.request(method, url, headers=headers, json=json_body, data=data,
+                                files=files, params=params, timeout=timeout)
+    except requests.exceptions.RequestException as exc:
+        raise _network_error(url, exc) from exc
     _raise_for(resp)
     return resp.content
 
@@ -107,17 +144,20 @@ def download(url: str, dest: Path, *, headers=None, params=None, timeout: int = 
     indeterminate, same convention Job.progress() already uses for -1)."""
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with requests.get(url, headers=headers, params=params, timeout=timeout, stream=True) as resp:
-        _raise_for(resp)
-        total = int(resp.headers.get("Content-Length") or 0)
-        written = 0
-        with open(dest, "wb") as fh:
-            for chunk in resp.iter_content(chunk_size=1 << 16):
-                if chunk:
-                    fh.write(chunk)
-                    written += len(chunk)
-                    if on_chunk:
-                        on_chunk(written, total)
+    try:
+        with requests.get(url, headers=headers, params=params, timeout=timeout, stream=True) as resp:
+            _raise_for(resp)
+            total = int(resp.headers.get("Content-Length") or 0)
+            written = 0
+            with open(dest, "wb") as fh:
+                for chunk in resp.iter_content(chunk_size=1 << 16):
+                    if chunk:
+                        fh.write(chunk)
+                        written += len(chunk)
+                        if on_chunk:
+                            on_chunk(written, total)
+    except requests.exceptions.RequestException as exc:
+        raise _network_error(url, exc) from exc
     return dest
 
 

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from ..core import paths
+from ..core import media, paths
 from ..core.captions import Segment
 from ..core.http import NotSupported, ProviderError
 from ..core.registry import ProviderSpec
@@ -61,17 +61,63 @@ class Adapter:
         p.write_bytes(data)
         return str(p)
 
+    def _save_audio_bytes(self, data: bytes, stem: str, pcm_rate: Optional[int] = None) -> str:
+        """Saves audio a provider returned as raw bytes with the RIGHT
+        extension, decided by the bytes themselves rather than the encoding
+        we asked for (a WAV container, MP3, Ogg or FLAC is kept as is). Bare
+        PCM16 is wrapped into a WAV only when the caller says what rate it
+        is; otherwise an unrecognised payload is an error rather than a
+        silently-corrupt .wav that every later stage chokes on."""
+        head = data[:12]
+        if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+            return self._save_bytes(data, stem, ".wav")
+        # An MP3 frame header is just FF Ex, which raw PCM16 can also start with
+        # (a small negative first sample is FF FF) - so only trust it when the
+        # caller hasn't said these bytes are PCM. "ID3" is unambiguous.
+        frame_sync = len(head) > 1 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0
+        if head[:3] == b"ID3" or (frame_sync and not pcm_rate):
+            return self._save_bytes(data, stem, ".mp3")
+        if head[:4] == b"OggS":
+            return self._save_bytes(data, stem, ".ogg")
+        if head[:4] == b"fLaC":
+            return self._save_bytes(data, stem, ".flac")
+        if pcm_rate:
+            out = self._out(stem, ".wav")
+            media.pcm_to_wav(data, out, rate=pcm_rate)
+            return str(out)
+        raise ProviderError(f"{self.spec.label} returned audio in an unrecognised format "
+                            f"({len(data)} bytes).")
+
     @staticmethod
     def _poll(fetch: Callable[[], Optional[object]], *, interval: float = 4.0,
               timeout: float = 900.0, progress: Optional[ProgressFn] = None,
-              should_cancel: Optional[CancelFn] = None, label: str = "Generating") -> object:
-        """Generic long-poll helper: fetch() returns result or None to keep waiting."""
+              should_cancel: Optional[CancelFn] = None, label: str = "Generating",
+              max_transient: int = 3) -> object:
+        """Generic long-poll helper: fetch() returns result or None to keep waiting.
+
+        A paid job is already running by the time we poll, so one dropped
+        connection or a 502 must not abandon it: up to max_transient
+        CONSECUTIVE transient errors (ProviderError.transient - network
+        failure, 429/5xx) are waited out. Only the poll is retried, never the
+        submit, so this cannot double-charge. A job the provider reports as
+        failed raises a plain ProviderError (no HTTP status) and still fails
+        immediately."""
         t0 = time.time()
         n = 0
+        blips = 0
         while True:
             if should_cancel and should_cancel():
                 raise ProviderError("Cancelled")
-            result = fetch()
+            try:
+                result = fetch()
+                blips = 0
+            except ProviderError as exc:
+                blips += 1
+                if not exc.transient or blips > max_transient:
+                    raise
+                result = None
+                if progress:
+                    progress(-1, f"{label}… connection hiccup, retrying ({blips}/{max_transient})")
             if result is not None:
                 return result
             n += 1

@@ -3966,6 +3966,71 @@ def test_audio_panel_music_params_derives_is_instrumental_from_blank_lyrics(win)
         model, duration=30.0, lyrics="[Verse]\nHello")["is_instrumental"] is False
 
 
+def _audio_lab_pick(win, kind_index: int, model_key: str):
+    """Selects a kind and a specific model in the Audio Lab, like a user would."""
+    win.audio.ai_kind.setCurrentIndex(kind_index)
+    idx = win.audio.ai_model.findData(model_key)
+    assert idx >= 0, model_key
+    win.audio.ai_model.setCurrentIndex(idx)
+
+
+def test_audio_lab_voice_list_follows_the_selected_model(win):
+    """Voices used to refresh only when the KIND changed, so switching TTS
+    models left the previous provider's voice in the box - Gemini's "Kore"
+    would be sent to ElevenLabs/Cartesia as a voice id."""
+    try:
+        _audio_lab_pick(win, 0, "google::gemini-3.1-flash-tts-preview")
+        voices = [win.audio.ai_voice.itemText(i) for i in range(win.audio.ai_voice.count())]
+        assert "Kore" in voices
+
+        _audio_lab_pick(win, 0, "elevenlabs::eleven_v3")
+        voices = [win.audio.ai_voice.itemText(i) for i in range(win.audio.ai_voice.count())]
+        assert "Kore" not in voices and voices == ["21m00Tcm4TlvDq8ikWAM"]
+    finally:
+        win.audio.ai_kind.setCurrentIndex(0)
+
+
+def test_audio_lab_lyrics_box_is_enabled_only_for_models_that_take_lyrics(win):
+    try:
+        _audio_lab_pick(win, 1, "minimax::music-3.0")
+        assert win.audio.ai_lyrics.isEnabled() and win.audio.ai_lyrics.toolTip() == ""
+
+        _audio_lab_pick(win, 1, "elevenlabs::eleven-music")   # no lyrics input
+        assert not win.audio.ai_lyrics.isEnabled()
+        assert "no lyrics input" in win.audio.ai_lyrics.toolTip()
+        assert not win.audio.ai_lyrics_label.isEnabled()
+    finally:
+        win.audio.ai_kind.setCurrentIndex(0)
+
+
+def test_audio_lab_duration_range_follows_the_selected_models_limits(win):
+    try:
+        _audio_lab_pick(win, 1, "elevenlabs::eleven-music")
+        assert win.audio.ai_duration.isEnabled()
+        assert (win.audio.ai_duration.minimum(), win.audio.ai_duration.maximum()) == (10, 300)
+
+        _audio_lab_pick(win, 2, "elevenlabs::eleven-sfx")
+        assert (win.audio.ai_duration.minimum(), win.audio.ai_duration.maximum()) == (0.5, 22)
+        assert win.audio.ai_duration.value() <= 22   # the stale 30 s was clamped
+
+        _audio_lab_pick(win, 1, "minimax::music-3.0")   # declares no duration at all
+        assert not win.audio.ai_duration.isEnabled()
+        assert "chooses its own length" in win.audio.ai_duration.toolTip()
+    finally:
+        win.audio.ai_kind.setCurrentIndex(0)
+
+
+def test_audio_panel_params_only_include_what_the_model_declares(win):
+    from prismcut.ui.panels.audio_panel import AudioPanel
+
+    eleven_music = win.registry.by_key("elevenlabs::eleven-music")   # duration, no lyrics
+    assert AudioPanel._music_params(eleven_music, 45.0, "some lyrics") == {"duration": 45.0}
+    music_3 = win.registry.by_key("minimax::music-3.0")             # lyrics, no duration
+    assert AudioPanel._music_params(music_3, 45.0, "some lyrics") == {"lyrics": "some lyrics"}
+    assert AudioPanel._sfx_params(win.registry.by_key("elevenlabs::eleven-sfx"), 3.0) == {"duration": 3.0}
+    assert AudioPanel._sfx_params(music_3, 3.0) == {}
+
+
 def test_effects_panel_spinbox_only_edit_creates_undo_entry(win):
     """Bug fix: _gesture_before was only primed by the slider's
     sliderPressed signal, so an edit made purely through the spinbox
