@@ -172,6 +172,14 @@
       "base_url": "https://api.assemblyai.com",
       "doc_url": "https://www.assemblyai.com/docs",
       "notes": "Experimental - not live-tested. Speech-to-text with sentence timestamps (usable for captions). Billed per second of audio; new accounts get free credit."
+    },
+    "inworld": {
+      "label": "Inworld",
+      "key_env": "INWORLD_API_KEY",
+      "key_url": "https://platform.inworld.ai/",
+      "base_url": "https://api.inworld.ai",
+      "doc_url": "https://docs.inworld.ai/",
+      "notes": "Experimental - not live-tested. Text-to-speech. Paste the Base64 credential from the Inworld Portal as the key (it is sent as \"Basic <credential>\"). Billed per character."
     }
   },
   "models": [
@@ -3163,6 +3171,40 @@
       ],
       "params": [],
       "notes": "The earlier general model. Uploads the file, then waits for the transcript; captions use its sentence timestamps. Up to 2.2 GB / 10 hours per file."
+    },
+    {
+      "id": "inworld-tts-2",
+      "provider": "inworld",
+      "label": "Inworld TTS-2",
+      "caps": [
+        "tts"
+      ],
+      "params": [
+        {
+          "name": "voice",
+          "label": "Voice id (Ashley)",
+          "type": "text",
+          "default": "Ashley"
+        }
+      ],
+      "notes": "The flagship model. Up to 2,000 characters per request."
+    },
+    {
+      "id": "inworld-tts-2-flash",
+      "provider": "inworld",
+      "label": "Inworld TTS-2 Flash",
+      "caps": [
+        "tts"
+      ],
+      "params": [
+        {
+          "name": "voice",
+          "label": "Voice id (Ashley)",
+          "type": "text",
+          "default": "Ashley"
+        }
+      ],
+      "notes": "The fastest model. Up to 2,000 characters per request."
     }
   ]
 }

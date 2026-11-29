@@ -249,6 +249,19 @@ for mid, label, note in (('assemblyai-stt-3-7', 'AssemblyAI STT 3.7', 'The defau
                      'timestamps. Up to 2.2 GB / 10 hours per file.',
         unverified='Per-hour rates were not read, so there is no cost estimate.')
 
+# --- Inworld TTS (new provider) ----------------------------------------------------------------------
+provider('inworld', label='Inworld', key_env='INWORLD_API_KEY', key_url='https://platform.inworld.ai/',
+         base_url='https://api.inworld.ai', doc_url='https://docs.inworld.ai/',
+         notes='Experimental - not live-tested. Text-to-speech. Paste the Base64 credential from the '
+               'Inworld Portal as the key (it is sent as "Basic <credential>"). Billed per character.')
+for mid, label, note in (('inworld-tts-2', 'Inworld TTS-2', 'The flagship model.'),
+                         ('inworld-tts-2-flash', 'Inworld TTS-2 Flash', 'The fastest model.')):
+    add('inworld', mid, label, ['tts'], 'https://docs.inworld.ai/api-reference/ttsAPI/texttospeech/synthesize-speech',
+        params=[text('voice', 'Ashley', 'Voice id (Ashley)')],
+        notes=note + ' Up to 2,000 characters per request.',
+        unverified='Ashley and Dennis are the docs\' example voices and are not confirmed on a fresh key; '
+                   'the per-million-character price was not read.')
+
 data['version'] = 5
 data['updated'] = '2026-11-29'
 path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

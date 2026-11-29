@@ -1176,3 +1176,83 @@ def test_assemblyai_catalog_entries(reg):
     # Captions are no longer Whisper-only: several providers can feed them now.
     assert {"openai::whisper-1", "elevenlabs::scribe_v3", "deepgram::nova-3",
             "assemblyai::assemblyai-stt-3-7"} <= keyed
+
+
+# ==================================================================== Inworld
+
+def inworld_response(audio: bytes):
+    return {"audioContent": b64(audio), "usage": {"processedCharactersCount": 12}}
+
+
+def test_inworld_tts_request_uses_the_basic_credential_verbatim(net, adapter):
+    wav = wav_bytes()
+    net.on("POST", "/tts/v1/voice", inworld_response(wav))
+    out = adapter("inworld").tts("inworld-tts-2", "Good evening.", "Dennis")
+    call = net.calls[0]
+    assert call["url"] == "https://api.inworld.ai/tts/v1/voice"
+    assert call["headers"] == {"Authorization": "Basic test-key", "Content-Type": "application/json"}
+    assert call["json_body"] == {
+        "text": "Good evening.", "modelId": "inworld-tts-2", "voiceId": "Dennis",
+        "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": 24000}}
+    assert out.endswith(".wav") and Path(out).read_bytes() == wav   # WAV header kept, not re-wrapped
+
+
+def test_inworld_does_not_double_a_basic_prefix_the_user_pasted(net):
+    from prismcut.core.registry import ProviderSpec
+    from prismcut.providers.inworld import Inworld
+
+    class PastedKeys(Keys):
+        def get_key(self, provider, env=""):
+            return "Basic abc123=="
+
+    net.on("POST", "/tts/v1/voice", inworld_response(wav_bytes()))
+    spec = ProviderSpec(name="inworld", label="Inworld", base_url="https://api.inworld.ai")
+    Inworld(PastedKeys(), spec).tts("inworld-tts-2", "t")
+    assert net.calls[0]["headers"]["Authorization"] == "Basic abc123=="
+
+
+def test_inworld_defaults_the_voice_when_none_is_chosen(net, adapter):
+    net.on("POST", "/tts/v1/voice", inworld_response(wav_bytes()))
+    adapter("inworld").tts("inworld-tts-2-flash", "t", "")
+    assert net.calls[0]["json_body"]["voiceId"] == "Ashley"
+
+
+def test_inworld_limit_is_counted_in_utf16_units_not_characters(net, adapter):
+    net.on("POST", "/tts/v1/voice", inworld_response(wav_bytes()))
+    adapter("inworld").tts("inworld-tts-2", "a" * 2000)         # exactly the limit: fine
+    with pytest.raises(ProviderError, match="2,000 characters") as err:
+        adapter("inworld").tts("inworld-tts-2", "a" * 2001)
+    never_moderation(err.value)
+    with pytest.raises(ProviderError, match="2,002"):            # 1,001 emoji = 2,002 units
+        adapter("inworld").tts("inworld-tts-2", "\U0001F600" * 1001)
+    assert len(net.calls) == 1   # the over-length ones never reached the network
+
+
+def test_inworld_tolerates_line_wrapped_base64(net, adapter):
+    wav = wav_bytes()
+    wrapped = "\n".join(b64(wav)[i:i + 76] for i in range(0, len(b64(wav)), 76))
+    net.on("POST", "/tts/v1/voice", {"audioContent": wrapped})
+    assert Path(adapter("inworld").tts("inworld-tts-2", "t")).read_bytes() == wav
+
+
+def test_inworld_missing_or_invalid_audio_is_a_clear_error(net, adapter):
+    net.on("POST", "/tts/v1/voice", {"usage": {}})
+    with pytest.raises(ProviderError, match="no audio"):
+        adapter("inworld").tts("inworld-tts-2", "t")
+    net.on("POST", "/tts/v1/voice", {"audioContent": "!!not base64!!"})
+    with pytest.raises(ProviderError):
+        adapter("inworld").tts("inworld-tts-2", "t")
+
+
+def test_inworld_decoded_non_audio_is_refused(net, adapter):
+    net.on("POST", "/tts/v1/voice", inworld_response(b"<html>oops</html>"))
+    with pytest.raises(ProviderError, match="unrecognised format"):
+        adapter("inworld").tts("inworld-tts-2", "t")
+
+
+def test_inworld_catalog_entries(reg):
+    assert reg.provider("inworld").key_env == "INWORLD_API_KEY"
+    tts = {m.key for m in reg.models_with("tts")}
+    assert {"inworld::inworld-tts-2", "inworld::inworld-tts-2-flash"} <= tts
+    voice = next(p for p in reg.by_key("inworld::inworld-tts-2").params if p["name"] == "voice")
+    assert voice["default"] == "Ashley"

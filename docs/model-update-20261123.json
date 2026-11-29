@@ -180,6 +180,20 @@
       "source": "https://www.assemblyai.com/docs/pre-recorded-audio/select-the-speech-model",
       "verified": "2026-11-23",
       "unverified": "Per-hour rates were not read, so there is no cost estimate."
+    },
+    {
+      "provider": "inworld",
+      "id": "inworld-tts-2",
+      "source": "https://docs.inworld.ai/api-reference/ttsAPI/texttospeech/synthesize-speech",
+      "verified": "2026-11-23",
+      "unverified": "Ashley and Dennis are the docs' example voices and are not confirmed on a fresh key; the per-million-character price was not read."
+    },
+    {
+      "provider": "inworld",
+      "id": "inworld-tts-2-flash",
+      "source": "https://docs.inworld.ai/api-reference/ttsAPI/texttospeech/synthesize-speech",
+      "verified": "2026-11-23",
+      "unverified": "Ashley and Dennis are the docs' example voices and are not confirmed on a fresh key; the per-million-character price was not read."
     }
   ],
   "removed": [

@@ -32,9 +32,10 @@ def _load() -> None:
     from .cartesia import Cartesia
     from .deepgram import Deepgram
     from .assemblyai import AssemblyAI
+    from .inworld import Inworld
     for cls in (GoogleAI, OpenAI, Anthropic, XAI, DeepSeek, MiniMax, Seedance,
                 Stability, BFL, FalAI, Replicate, ElevenLabs, Suno, CustomOpenAI, Meta,
-                Runway, Vidu, Luma, OpenRouter, Cartesia, Deepgram, AssemblyAI):
+                Runway, Vidu, Luma, OpenRouter, Cartesia, Deepgram, AssemblyAI, Inworld):
         _ADAPTERS[cls.name] = cls
 
 
