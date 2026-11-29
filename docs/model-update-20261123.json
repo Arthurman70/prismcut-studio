@@ -21,6 +21,18 @@
       "source": "https://aistudio.google.com/docs/music-generation",
       "verified": "2026-11-23",
       "unverified": "Response nesting inferred from docs; no price published on the docs page read."
+    },
+    {
+      "provider": "stability",
+      "id": "stable-audio-3",
+      "source": "https://docs.stability.ai/api-reference/stable-audio/text-to-audio",
+      "verified": "2026-11-23"
+    },
+    {
+      "provider": "stability",
+      "id": "stable-audio-2.5",
+      "source": "https://docs.stability.ai/api-reference/stable-audio/text-to-audio",
+      "verified": "2026-11-23"
     }
   ],
   "removed": [

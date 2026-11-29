@@ -48,6 +48,8 @@
     "stability::stability-inpaint": { "unit": "per_image", "amount": 0.05, "confidence": "medium" },
     "stability::remove-background": { "unit": "per_image", "amount": 0.05, "confidence": "medium" },
     "stability::upscale-fast": { "unit": "per_image", "amount": 0.02, "confidence": "medium" },
+    "stability::stable-audio-3": { "unit": "per_generation", "amount": 0.08, "confidence": "high", "note": "8 credits at $0.01 each per successful generation, whatever the length; failed generations are not charged." },
+    "stability::stable-audio-2.5": { "unit": "per_generation", "amount": 0.08, "confidence": "high", "note": "8 credits at $0.01 each per successful generation, whatever the length; failed generations are not charged." },
 
     "bfl::flux-2-pro": { "unit": "per_image", "amount": 0.03, "confidence": "medium", "note": "Priced per megapixel; shown value is for one 1MP (≈1024×1024) image." },
     "bfl::flux-kontext-pro": { "unit": "per_image", "amount": 0.04, "confidence": "medium" },

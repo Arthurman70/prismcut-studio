@@ -25,6 +25,11 @@ def integer(name, lo, hi, default, label=None):
                 min=lo, max=hi, default=default)
 
 
+def number(name, lo, hi, default, step=0.5, label=None):
+    return dict(name=name, label=label or name.replace('_', ' ').title(), type='float',
+                min=lo, max=hi, step=step, default=default)
+
+
 def boolean(name, default=True, label=None):
     return dict(name=name, label=label or name.replace('_', ' ').title(), type='bool', default=default)
 
@@ -84,6 +89,19 @@ for mid, label, extra in (('lyria-3.5', 'Lyria 3.5 (music)', 'Full songs of abou
         notes=extra + ' Vocals and lyrics supported. For no singing, write "instrumental only, no vocals" '
               'in the style prompt. Output is SynthID-watermarked.',
         unverified='Response nesting inferred from docs; no price published on the docs page read.')
+
+# --- Stability: Stable Audio (existing key) -----------------------------------------------------
+data['providers']['stability']['notes'] = (
+    'Stable Image generation, inpainting, background removal and upscaling, plus Stable Audio '
+    '(instrumental music and sound effects - no lyrics or vocal control).')
+for mid, label, cap_s, note in (
+        ('stable-audio-3', 'Stable Audio 3', 380, 'Up to six minutes, 44.1 kHz stereo. Asynchronous: submit, then poll.'),
+        ('stable-audio-2.5', 'Stable Audio 2.5', 190, 'Up to three minutes. Returns the audio in the response.')):
+    add('stability', mid, label, ['music', 'sfx'],
+        'https://docs.stability.ai/api-reference/stable-audio/text-to-audio',
+        params=[number('duration', 1, cap_s, 30, label='Duration (s)')],
+        notes=note + ' Steered by the prompt alone - no lyrics or vocals are documented. 8 credits '
+                     '($0.08) per successful generation; failed ones are free.')
 
 data['version'] = 5
 data['updated'] = '2026-11-29'

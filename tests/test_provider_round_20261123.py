@@ -253,3 +253,87 @@ def test_google_omni_and_lyria_are_in_the_catalog_with_the_documented_params(reg
 def test_omni_default_cost_estimate_uses_the_documented_720p_rate(reg):
     omni = reg.by_key("google::gemini-omni-1.2-flash")
     assert cost_estimator.estimate_cost(omni, omni.default_params()) == pytest.approx(0.70)
+
+
+# ============================================================= Stability audio
+
+AUDIO_2_5 = "/v2beta/audio/stable-audio-2/text-to-audio"
+AUDIO_3 = "/v2beta/audio/stable-audio/text-to-audio"
+
+
+def test_stable_audio_2_5_is_one_multipart_call_returning_the_audio(net, adapter):
+    net.on("POST", AUDIO_2_5, MP3)
+    out = adapter("stability").music("stable-audio-2.5", "calm ambient pads", {"duration": 45})
+    call = net.calls[0]
+    assert call["url"] == "https://api.stability.ai" + AUDIO_2_5 and call["kind"] == "bytes"
+    assert call["headers"] == {"Authorization": "Bearer test-key", "Accept": "audio/*"}
+    assert call["data"] == {"prompt": "calm ambient pads", "model": "stable-audio-2.5",
+                            "output_format": "mp3", "duration": "45"}
+    assert call["files"] == {"none": ("", b"")}   # multipart is mandatory even with no file
+    assert out.endswith(".mp3") and Path(out).read_bytes() == MP3
+
+
+def test_stable_audio_3_submits_then_polls_until_the_audio_is_ready(net, adapter):
+    net.on("POST", AUDIO_3, {"id": "job123"})
+    net.on("GET", "/v2beta/audio/results/job123",
+           {"id": "job123", "status": "in-progress"},
+           {"audio": b64(MP3), "seed": 7, "finish_reason": "SUCCESS"})
+    out = adapter("stability").music("stable-audio-3", "synthwave", {"duration": 120.0})
+    submit, first_poll, second_poll = net.calls
+    assert submit["url"].endswith(AUDIO_3) and submit["headers"]["Accept"] == "application/json"
+    assert submit["data"]["model"] == "stable-audio-3" and submit["data"]["duration"] == "120"
+    assert first_poll["headers"]["Accept"] == "application/json"
+    assert first_poll["headers"]["Authorization"] == "Bearer test-key"
+    assert out.endswith(".mp3") and Path(out).read_bytes() == MP3
+
+
+def test_stable_audio_3_poll_survives_a_dropped_connection(net, adapter):
+    net.on("POST", AUDIO_3, {"id": "job9"})
+    net.on("GET", "/results/job9", NetworkError("blip"), {"audio": b64(MP3), "finish_reason": "SUCCESS"})
+    out = adapter("stability").music("stable-audio-3", "p", {})
+    assert Path(out).read_bytes() == MP3
+    assert len(net.to("/results/job9")) == 2   # retried the poll, did not resubmit
+    assert len(net.to(AUDIO_3)) == 1
+
+
+def test_stable_audio_3_unusable_result_is_an_error(net, adapter):
+    net.on("POST", AUDIO_3, {"id": "j"})
+    net.on("GET", "/results/j", {"audio": b64(MP3), "finish_reason": "CONTENT_FILTERED"})
+    with pytest.raises(ProviderError, match="CONTENT_FILTERED") as err:
+        adapter("stability").music("stable-audio-3", "p", {})
+    never_moderation(err.value)
+
+
+def test_stable_audio_3_without_a_job_id_is_an_error(net, adapter):
+    net.on("POST", AUDIO_3, {})
+    with pytest.raises(ProviderError, match="job id"):
+        adapter("stability").music("stable-audio-3", "p", {})
+
+
+def test_stable_audio_sound_effect_uses_the_same_endpoint_with_the_text_as_prompt(net, adapter):
+    net.on("POST", AUDIO_2_5, wav_bytes())
+    out = adapter("stability").sound_effect("stable-audio-2.5", "door slam", {"duration": 3.5})
+    assert net.calls[0]["data"]["prompt"] == "door slam" and net.calls[0]["data"]["duration"] == "3.5"
+    assert out.endswith(".wav")   # the real container, not the mp3 we asked for
+
+
+def test_stable_audio_sends_a_zero_seed_but_not_the_minus_one_sentinel(net, adapter):
+    net.on("POST", AUDIO_2_5, MP3)
+    adapter("stability").music("stable-audio-2.5", "p", {"seed": 0, "duration": -1})
+    assert net.calls[0]["data"]["seed"] == "0" and "duration" not in net.calls[0]["data"]
+    adapter("stability").music("stable-audio-2.5", "p", {"seed": -1})
+    assert "seed" not in net.calls[1]["data"]
+
+
+def test_stable_audio_unknown_model_is_a_clear_error(adapter):
+    with pytest.raises(ProviderError, match="Unknown Stable Audio model"):
+        adapter("stability").music("stable-audio-9", "p", {})
+
+
+def test_stable_audio_catalog_entries_and_price(reg):
+    for model_id, cap in (("stable-audio-3", 380), ("stable-audio-2.5", 190)):
+        m = reg.by_key(f"stability::{model_id}")
+        assert {"music", "sfx"} <= set(m.caps)
+        names = {p["name"]: p for p in m.params}
+        assert names["duration"]["max"] == cap and "lyrics" not in names   # no vocal control
+        assert cost_estimator.estimate_cost(m, m.default_params()) == pytest.approx(0.08)
