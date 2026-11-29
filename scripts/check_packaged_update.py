@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import time
@@ -13,14 +14,29 @@ exe = ROOT / 'dist/PrismCut/PrismCut.exe'
 archive = CArchiveReader(str(exe))
 pyz_name = next(name for name in archive.toc if name.endswith('.pyz'))
 modules = archive.open_embedded_archive(pyz_name)
-for name in ('prismcut.providers.meta', 'prismcut.providers.openai_responses',
-             'prismcut.ui.dialogs.model_manager'):
+for name in ('prismcut.providers.openai_responses', 'prismcut.ui.dialogs.model_manager'):
     assert name in modules.toc, name
+# Every adapter module in the source tree must be in the bundle. They are
+# imported lazily inside providers._load(), which is exactly the kind of thing
+# a packaging change can silently drop - and a missing one only shows up when
+# a user first picks that provider.
+expected = {f'prismcut.providers.{p.stem}' for p in (ROOT / 'prismcut/providers').glob('*.py')
+            if p.stem != '__init__'}
+missing = sorted(name for name in expected if name not in modules.toc)
+assert not missing, f'provider modules missing from the package: {missing}'
 version = {}
 exec(modules.extract('prismcut'), version)
-assert version['__version__'] == '1.9.0'
+source_version = re.search(r"__version__\s*=\s*['\"]([^'\"]+)",
+                           (ROOT / 'prismcut/__init__.py').read_text(encoding='utf-8')).group(1)
+assert version['__version__'] == source_version, (version['__version__'], source_version)
 catalog = json.loads((exe.parent / '_internal/prismcut/assets/models.json').read_text(encoding='utf-8'))
-assert len(catalog['models']) == 98
+source_catalog = json.loads((ROOT / 'prismcut/assets/models.json').read_text(encoding='utf-8'))
+assert len(catalog['models']) == len(source_catalog['models'])
+assert set(catalog['providers']) == set(source_catalog['providers'])
+NEW_PROVIDERS = {'runway', 'vidu', 'luma_agents', 'openrouter', 'cartesia', 'deepgram',
+                 'assemblyai', 'inworld'}
+assert NEW_PROVIDERS <= set(catalog['providers']), NEW_PROVIDERS - set(catalog['providers'])
+assert not [m for m in catalog['models'] if m['id'] in ('sora-2', 'sora-2-pro')], 'retired model shipped'
 assert len([m for m in catalog['models'] if m['provider'] == 'meta']) == 6
 
 with tempfile.TemporaryDirectory(prefix='packaged-smoke-', dir=ROOT) as folder:
@@ -40,4 +56,6 @@ with tempfile.TemporaryDirectory(prefix='packaged-smoke-', dir=ROOT) as folder:
                 process.wait(timeout=10)
     text = log.read_text(encoding='utf-8', errors='replace')
     assert 'Traceback' not in text and 'Failed to execute script' not in text, text[-3000:]
-print('Packaged 1.9.0 boot passed: adapters present, 98 models, six Muse models, no startup traceback.')
+print(f"Packaged {source_version} boot passed: {len(expected)} provider modules, "
+      f"{len(catalog['models'])} models across {len(catalog['providers'])} providers, "
+      "no startup traceback.")

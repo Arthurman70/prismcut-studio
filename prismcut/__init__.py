@@ -8,6 +8,6 @@ fal.ai, Replicate, ElevenLabs, Cartesia, Deepgram, AssemblyAI, Inworld, Suno
 gateways and any OpenAI-compatible endpoint.
 """
 
-__version__ = "1.9.0"
+__version__ = "1.10.0"
 APP_NAME = "PrismCut Studio"
 ORG_NAME = "PrismCut"
