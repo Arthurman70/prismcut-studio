@@ -40,6 +40,25 @@ def win():
     w.close()
 
 
+@pytest.fixture
+def bounded_video_model(win):
+    """A video model whose duration is capped at 4-8 s. The catalog no longer
+    ships one (Veo 3.1's preview ids were retired by Google), so build it
+    directly. ModelCombo snapshots the registry when it is constructed, so
+    this must be requested before the dialog under test is created."""
+    from prismcut.core.registry import ModelSpec
+
+    spec = ModelSpec(id="test-bounded-4-8s", provider="google",
+                     label="Bounded 4-8s (test)", caps=["video_generate", "image_to_video"],
+                     params=[{"name": "duration", "label": "Duration (s)", "type": "int",
+                              "min": 4, "max": 8, "default": 8}])
+    win.registry.models.append(spec)
+    try:
+        yield spec.key
+    finally:
+        win.registry.models.remove(spec)
+
+
 def test_main_window_boots_with_every_panel(win):
     assert win.timeline and win.chat and win.photo and win.audio and win.bin
     assert win.undo_stack is not None
@@ -545,9 +564,9 @@ def test_model_combo_shows_price_hint_for_priced_models(win):
     from prismcut.ui.widgets.common import ModelCombo
 
     combo = ModelCombo(win.registry, win.settings, ("video_generate",), role="test_price_probe")
-    idx = combo.findData("google::veo-3.1-generate-preview")
+    idx = combo.findData("xai::grok-imagine-video-1.5")
     assert idx >= 0
-    assert "$0.4/s" in combo.itemText(idx)
+    assert "$0.08/s" in combo.itemText(idx)
 
 
 def test_new_pipeline_dialog_constructs_and_optional_combos_default_to_none(win):
@@ -663,7 +682,7 @@ def test_new_pipeline_dialog_shows_cost_estimate_as_models_are_picked(win):
         dlg.close()
 
 
-def test_new_pipeline_dialog_default_scene_length_clamps_to_video_model(win):
+def test_new_pipeline_dialog_default_scene_length_clamps_to_video_model(win, bounded_video_model):
     """The default-scene-length control must track whichever video model is
     selected - never letting the user ask for a duration the model would
     reject - since this is the same clamp _seed_scene_durations applies
@@ -672,7 +691,7 @@ def test_new_pipeline_dialog_default_scene_length_clamps_to_video_model(win):
 
     dlg = NewPipelineDialog(win.registry, win.settings, win.jobs, win.get_adapter, win)
     try:
-        idx = dlg.video_combo.findData("google::veo-3.1-generate-preview")   # 4-8s range
+        idx = dlg.video_combo.findData(bounded_video_model)   # 4-8s range
         assert idx >= 0
         dlg.video_combo.setCurrentIndex(idx)
         assert dlg.default_seconds.minimum() == pytest.approx(4.0)
@@ -708,12 +727,12 @@ def test_new_pipeline_dialog_cutpace_presets_set_default_seconds(win):
         dlg.close()
 
 
-def test_new_pipeline_dialog_cutpace_preset_clamps_to_the_video_models_own_range(win):
+def test_new_pipeline_dialog_cutpace_preset_clamps_to_the_video_models_own_range(win, bounded_video_model):
     from prismcut.ui.dialogs.new_pipeline_dialog import NewPipelineDialog
 
     dlg = NewPipelineDialog(win.registry, win.settings, win.jobs, win.get_adapter, win)
     try:
-        idx = dlg.video_combo.findData("google::veo-3.1-generate-preview")   # 4-8s range
+        idx = dlg.video_combo.findData(bounded_video_model)   # 4-8s range
         dlg.video_combo.setCurrentIndex(idx)
 
         dlg.cutpace_combo.setCurrentIndex(dlg.cutpace_combo.findData(10.0))   # Patient - above the max
@@ -2872,7 +2891,7 @@ def test_video_batch_generates_sequentially_with_per_scene_model_override(win):
                              image_model="google::gemini-3.1-flash-image",
                              video_model="xai::grok-imagine-video-1.5")
     s1, s2, s3 = new_scene(0), new_scene(1), new_scene(2)
-    s2.video_model = "google::veo-3.1-lite-generate-preview"   # only the middle scene overrides
+    s2.video_model = "minimax::MiniMax-H3"   # only the middle scene overrides
     pipeline.scenes = [s1, s2, s3]
     win.movie._set_pipeline(pipeline)
     run = win.movie.run
@@ -2886,7 +2905,7 @@ def test_video_batch_generates_sequentially_with_per_scene_model_override(win):
         # strict ordering - a parallel batch could produce e.g. [0, 0, 0]
         assert [c[2] for c in calls] == [0, 1, 2]
         assert calls[0][:2] == ("xai", "grok-imagine-video-1.5")             # scene 1: pipeline default
-        assert calls[1][:2] == ("google", "veo-3.1-lite-generate-preview")   # scene 2: overridden
+        assert calls[1][:2] == ("minimax", "MiniMax-H3")                      # scene 2: overridden
         assert calls[2][:2] == ("xai", "grok-imagine-video-1.5")             # scene 3: back to default
     finally:
         win.get_adapter = saved_get_adapter
@@ -3285,7 +3304,7 @@ def test_fire_degrades_to_just_video_when_every_image_already_exists(win, monkey
 
 
 def test_maybe_pick_aspect_ratio_skipped_when_video_model_has_no_aspect_ratio_param(win, monkeypatch):
-    """Sora/GPT-Image use an unrelated `size` param instead of aspect_ratio
+    """Some models (Hailuo 02, GPT-Image) have no aspect_ratio param at all
     - Fire must not show a picker keyed off a param that model doesn't
     even have."""
     import prismcut.ui.panels.movie_pipeline as movie_pipeline_mod
@@ -3294,7 +3313,7 @@ def test_maybe_pick_aspect_ratio_skipped_when_video_model_has_no_aspect_ratio_pa
     pipeline = MoviePipeline(name="No aspect ratio param test", brief="brief",
                              script_model="google::gemini-3.6-flash",
                              image_model="google::gemini-3.1-flash-image",
-                             video_model="openai::sora-2")
+                             video_model="minimax::MiniMax-Hailuo-02")
     pipeline.scenes = [new_scene(0)]
     win.movie._set_pipeline(pipeline)
     shown = []
@@ -3349,7 +3368,7 @@ def test_maybe_pick_aspect_ratio_skips_scenes_with_a_per_scene_model_override(wi
                              video_model="xai::grok-imagine-video-1.5")
     default_scene = new_scene(0)
     overridden_scene = new_scene(1)
-    overridden_scene.video_model = "google::veo-3.1-generate-preview"   # a different model
+    overridden_scene.video_model = "minimax::MiniMax-H3"   # a different model
     pipeline.scenes = [default_scene, overridden_scene]
     win.movie._set_pipeline(pipeline)
     captured = {}
@@ -3366,7 +3385,7 @@ def test_maybe_pick_aspect_ratio_skips_scenes_with_a_per_scene_model_override(wi
                         lambda parent, settings, key, title, text, ok_text: False)
     try:
         win.movie._run_fire()
-        assert captured["overridden_count"] == 1   # the veo scene, counted but not touched
+        assert captured["overridden_count"] == 1   # the overridden scene, counted but not touched
         assert default_scene.video_params["aspect_ratio"] == "1:1"
         assert "aspect_ratio" not in overridden_scene.video_params
     finally:
@@ -3388,6 +3407,18 @@ def test_param_form_clamps_an_int_param_exceeding_qspinbox_range():
     form.build(model)   # must not raise OverflowError
     assert form.widgets["seed"].maximum() == 2**31 - 1
     assert form.widgets["seed"].value() == -1
+
+
+def test_param_form_builds_for_every_catalog_model(win):
+    """Catch a bad params schema (overflowing range, unknown type, a default
+    outside its own range) at build time for EVERY bundled model, not only
+    the one a hand-written test happened to pick."""
+    from prismcut.ui.panels.generate_panel import ParamForm
+
+    form = ParamForm()
+    for model in win.registry.models:
+        form.build(model)
+        assert set(form.widgets) == {p["name"] for p in model.params}, model.key
 
 
 def test_aspect_ratio_pick_dialog_pre_checks_current_and_shows_override_note():

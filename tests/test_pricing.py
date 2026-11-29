@@ -24,14 +24,14 @@ class _FakeSettings:
 def test_load_bundled_returns_priced_models():
     data = pricing.load_bundled()
     assert data["prices"]
-    assert "google::veo-3.1-generate-preview" in data["prices"]
+    assert "xai::grok-imagine-video-1.5" in data["prices"]
 
 
 def test_get_prices_falls_back_to_bundled_when_no_remote_cache(monkeypatch, tmp_path):
     monkeypatch.setattr(pricing, "_cache", None)
     monkeypatch.setattr(pricing.paths, "cache_dir", lambda: tmp_path)
     prices = pricing.get_prices()
-    assert "google::veo-3.1-generate-preview" in prices
+    assert "xai::grok-imagine-video-1.5" in prices
 
 
 def test_fetch_remote_updates_cache_and_persists_to_disk(monkeypatch, tmp_path):

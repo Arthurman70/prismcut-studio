@@ -33,6 +33,24 @@ def test_param_schemas_wellformed(registry):
                 assert p.get("choices"), m.id
 
 
+def test_choice_defaults_are_among_their_choices(registry):
+    for m in registry.models:
+        for p in m.params:
+            if p["type"] == "choice" and p.get("default") not in (None, ""):
+                assert str(p["default"]) in [str(c) for c in p["choices"]], f"{m.key}:{p['name']}"
+
+
+def test_choice_duration_params_have_numeric_choices(registry):
+    """NewPipelineDialog._clamp_default_seconds does float(choice) on every
+    entry of a model's `duration` choices; a value like "5s" is a ValueError
+    that silently collapses the range to 1-15 and the default to 1.0 s."""
+    for m in registry.models:
+        for p in m.params:
+            if p["type"] == "choice" and p["name"] == "duration":
+                for c in p["choices"]:
+                    float(c)
+
+
 def test_capability_queries(registry):
     assert registry.models_with("chat")
     assert registry.models_with("image_generate")
@@ -45,7 +63,6 @@ def test_capability_queries(registry):
 
 def test_headline_models_present(registry):
     assert registry.find("google", "gemini-3.1-flash-image"), "Nano Banana 2 missing"
-    assert registry.find("openai", "sora-2")
     assert registry.find("minimax", "MiniMax-H3"), "Hailuo 03 missing"
     assert registry.find("seedance", "dreamina-seedance-2-0-260128")
     assert registry.find("xai", "grok-imagine-video-1.5")

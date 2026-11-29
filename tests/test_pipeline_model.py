@@ -69,7 +69,7 @@ def test_scene_image_video_model_default_to_empty_string():
 
 def test_scene_model_overrides_round_trip_through_save_and_load(tmp_path):
     p = MoviePipeline(name="Test movie", image_model="google::gemini-3-pro-image",
-                      video_model="google::veo-3.1-generate-preview")
+                      video_model="minimax::MiniMax-H3")
     scene = new_scene(0)
     scene.image_model = "openai::gpt-image-2"
     scene.video_model = "xai::grok-imagine-video-1.5"
