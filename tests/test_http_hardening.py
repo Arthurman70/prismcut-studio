@@ -204,3 +204,18 @@ def test_save_audio_bytes_wraps_raw_pcm_even_when_it_starts_with_ff_ex(adapter):
 def test_save_audio_bytes_refuses_unrecognised_audio_instead_of_saving_a_corrupt_file(adapter):
     with pytest.raises(ProviderError, match="unrecognised format"):
         adapter._save_audio_bytes(b"<html>quota exceeded</html>", "x")
+
+
+def test_error_message_is_read_from_a_fastapi_style_detail_object(monkeypatch):
+    """ElevenLabs (and Replicate) nest it: {"detail": {"status", "message"}}."""
+    body = {"detail": {"status": "invalid_api_key", "message": "Invalid API key"}}
+    monkeypatch.setattr(http.requests, "request", lambda *a, **k: FakeResponse(401, body))
+    with pytest.raises(ProviderError, match="Invalid API key"):
+        http.request_json("POST", "https://api.example.com/x")
+
+
+def test_error_message_is_read_from_a_plain_string_detail(monkeypatch):
+    monkeypatch.setattr(http.requests, "request",
+                        lambda *a, **k: FakeResponse(422, {"detail": "Input validation failed"}))
+    with pytest.raises(ProviderError, match="Input validation failed"):
+        http.request_json("POST", "https://api.example.com/x")

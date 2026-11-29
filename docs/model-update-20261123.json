@@ -33,6 +33,20 @@
       "id": "stable-audio-2.5",
       "source": "https://docs.stability.ai/api-reference/stable-audio/text-to-audio",
       "verified": "2026-11-23"
+    },
+    {
+      "provider": "elevenlabs",
+      "id": "scribe_v3",
+      "source": "https://elevenlabs.io/docs/api-reference/speech-to-text/convert",
+      "verified": "2026-11-23",
+      "unverified": "scribe_v3 is taken from the models overview page (the convert page examples use scribe_v2); no speech-to-text price was read."
+    },
+    {
+      "provider": "elevenlabs",
+      "id": "scribe_v2",
+      "source": "https://elevenlabs.io/docs/api-reference/speech-to-text/convert",
+      "verified": "2026-11-23",
+      "unverified": "scribe_v3 is taken from the models overview page (the convert page examples use scribe_v2); no speech-to-text price was read."
     }
   ],
   "removed": [

@@ -103,6 +103,19 @@ for mid, label, cap_s, note in (
         notes=note + ' Steered by the prompt alone - no lyrics or vocals are documented. 8 credits '
                      '($0.08) per successful generation; failed ones are free.')
 
+# --- ElevenLabs: Scribe speech-to-text (existing key) ------------------------------------------
+data['providers']['elevenlabs']['notes'] = (
+    'Text-to-speech, sound effects, Eleven Music and Scribe speech-to-text with word timestamps '
+    '(usable for captions).')
+for mid, label, note in (('scribe_v3', 'Scribe v3 (speech-to-text)', 'The most accurate Scribe model per ElevenLabs.'),
+                         ('scribe_v2', 'Scribe v2 (speech-to-text)', 'The model id used in ElevenLabs\' own API examples.')):
+    add('elevenlabs', mid, label, ['transcribe', 'transcribe_segments'],
+        'https://elevenlabs.io/docs/api-reference/speech-to-text/convert',
+        notes=note + ' Returns word-level timestamps; PrismCut groups them into caption segments. '
+              'Accepts audio or video files directly (up to 5 GB).',
+        unverified='scribe_v3 is taken from the models overview page (the convert page examples use '
+                   'scribe_v2); no speech-to-text price was read.')
+
 data['version'] = 5
 data['updated'] = '2026-11-29'
 path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

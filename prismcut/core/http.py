@@ -69,6 +69,14 @@ def _raise_for(resp: requests.Response) -> None:
             msg = err.get("message") or err.get("status_msg") or err.get("msg")
         elif isinstance(err, str):
             msg = err
+        if not msg:
+            # FastAPI-style {"detail": {"message": ...}} or {"detail": "..."}
+            # (ElevenLabs, Replicate) - otherwise the user sees raw JSON.
+            inner = detail.get("detail")
+            if isinstance(inner, dict):
+                msg = inner.get("message") or inner.get("status")
+            elif isinstance(inner, str):
+                msg = inner
         # Some APIs (Runway) put the actionable part - which field was wrong -
         # in a sibling "issues" array and leave "error" a generic sentence.
         if msg and detail.get("issues"):

@@ -90,7 +90,8 @@
       "key_env": "ELEVENLABS_API_KEY",
       "key_url": "https://elevenlabs.io/app/settings/api-keys",
       "base_url": "https://api.elevenlabs.io",
-      "doc_url": "https://elevenlabs.io/docs"
+      "doc_url": "https://elevenlabs.io/docs",
+      "notes": "Text-to-speech, sound effects, Eleven Music and Scribe speech-to-text with word timestamps (usable for captions)."
     },
     "suno": {
       "label": "Suno (community gateway)",
@@ -2534,6 +2535,28 @@
         }
       ],
       "notes": "Up to three minutes. Returns the audio in the response. Steered by the prompt alone - no lyrics or vocals are documented. 8 credits ($0.08) per successful generation; failed ones are free."
+    },
+    {
+      "id": "scribe_v3",
+      "provider": "elevenlabs",
+      "label": "Scribe v3 (speech-to-text)",
+      "caps": [
+        "transcribe",
+        "transcribe_segments"
+      ],
+      "params": [],
+      "notes": "The most accurate Scribe model per ElevenLabs. Returns word-level timestamps; PrismCut groups them into caption segments. Accepts audio or video files directly (up to 5 GB)."
+    },
+    {
+      "id": "scribe_v2",
+      "provider": "elevenlabs",
+      "label": "Scribe v2 (speech-to-text)",
+      "caps": [
+        "transcribe",
+        "transcribe_segments"
+      ],
+      "params": [],
+      "notes": "The model id used in ElevenLabs' own API examples. Returns word-level timestamps; PrismCut groups them into caption segments. Accepts audio or video files directly (up to 5 GB)."
     }
   ]
 }

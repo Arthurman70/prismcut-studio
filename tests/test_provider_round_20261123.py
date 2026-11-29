@@ -337,3 +337,75 @@ def test_stable_audio_catalog_entries_and_price(reg):
         names = {p["name"]: p for p in m.params}
         assert names["duration"]["max"] == cap and "lyrics" not in names   # no vocal control
         assert cost_estimator.estimate_cost(m, m.default_params()) == pytest.approx(0.08)
+
+
+# ======================================================== ElevenLabs Scribe
+
+def _words(*spec):
+    out = []
+    for text, start, end in spec:
+        out.append({"text": text, "type": "word", "start": start, "end": end})
+        out.append({"text": " ", "type": "spacing", "start": end, "end": end})
+    return out
+
+
+def _clip(tmp_path, name="clip.mp3"):
+    p = tmp_path / name
+    p.write_bytes(MP3)
+    return p
+
+
+def test_scribe_sends_one_multipart_request_and_groups_words_into_captions(net, adapter, tmp_path):
+    net.on("POST", "/v1/speech-to-text", {
+        "text": "Hello there. How are you?", "audio_duration_secs": 2.0,
+        "words": _words(("Hello", 0.0, 0.4), ("there.", 0.5, 0.9), ("How", 1.0, 1.2),
+                        ("are", 1.2, 1.4), ("you?", 1.4, 1.8))})
+    segments = adapter("elevenlabs").transcribe_segments("scribe_v3", _clip(tmp_path))
+    call = net.calls[0]
+    assert call["url"] == "https://api.elevenlabs.io/v1/speech-to-text"
+    assert call["headers"] == {"xi-api-key": "test-key"}   # no JSON Content-Type on a multipart upload
+    assert call["data"] == {"model_id": "scribe_v3", "timestamps_granularity": "word",
+                            "tag_audio_events": "false"}
+    name, content, mime = call["files"]["file"]
+    assert (name, content, mime) == ("clip.mp3", MP3, "audio/mpeg")
+    assert call["timeout"] >= 600
+    assert [(s.start, s.end, s.text) for s in segments] == [
+        (0.0, 0.9, "Hello there."), (1.0, 1.8, "How are you?")]
+
+
+def test_scribe_skips_audio_events_and_tolerates_null_times(net, adapter, tmp_path):
+    words = _words(("Okay", 0.0, 0.3))
+    words.append({"text": "(laughter)", "type": "audio_event", "start": None, "end": None})
+    words += _words(("then.", None, None))
+    net.on("POST", "/v1/speech-to-text", {"text": "Okay then.", "words": words})
+    segments = adapter("elevenlabs").transcribe_segments("scribe_v2", _clip(tmp_path))
+    assert [s.text for s in segments] == ["Okay then."]
+    assert segments[0].end >= segments[0].start
+
+
+def test_scribe_transcribe_returns_the_text(net, adapter, tmp_path):
+    net.on("POST", "/v1/speech-to-text", {"text": "plain transcript", "words": []})
+    assert adapter("elevenlabs").transcribe("scribe_v3", _clip(tmp_path)) == "plain transcript"
+
+
+def test_scribe_without_word_timing_falls_back_to_one_caption_over_the_clip(net, adapter, tmp_path):
+    net.on("POST", "/v1/speech-to-text", {"text": "  no timing here ", "audio_duration_secs": 4.5})
+    segments = adapter("elevenlabs").transcribe_segments("scribe_v3", _clip(tmp_path))
+    assert [(s.start, s.end, s.text) for s in segments] == [(0.0, 4.5, "no timing here")]
+
+
+def test_scribe_multichannel_response_is_merged_in_time_order(net, adapter, tmp_path):
+    # channel 0 speaks LATER than channel 1, so the merge has to sort to get this right
+    net.on("POST", "/v1/speech-to-text", {"transcripts": [
+        {"channel_index": 0, "text": "hi.", "words": _words(("hi.", 1.0, 1.4))},
+        {"channel_index": 1, "text": "hello.", "words": _words(("hello.", 0.0, 0.5))}]})
+    adapter_ = adapter("elevenlabs")
+    assert [s.text for s in adapter_.transcribe_segments("scribe_v3", _clip(tmp_path))] == ["hello.", "hi."]
+    assert adapter_.transcribe("scribe_v3", _clip(tmp_path)) == "hi. hello."   # plain text: channel order
+
+
+def test_scribe_models_are_registered_for_captions(reg):
+    keys = {m.key for m in reg.models_with("transcribe_segments")}
+    assert {"elevenlabs::scribe_v3", "elevenlabs::scribe_v2"} <= keys
+    for model_id in ("scribe_v3", "scribe_v2"):
+        assert "transcribe" in reg.by_key(f"elevenlabs::{model_id}").caps
