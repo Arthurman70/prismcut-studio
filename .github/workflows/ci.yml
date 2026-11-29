@@ -7,7 +7,12 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: GitHub moved that label to ubuntu-26.04 on
+    # 2026-10-19 and Qt then segfaults constructing QAudioOutput (monitor.py)
+    # while the test window is built, so every run since 2026-10-22 died with
+    # exit 139. 24.04 is the last image this suite passed on. Revisit when the
+    # crash is understood rather than just moving the label again.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
