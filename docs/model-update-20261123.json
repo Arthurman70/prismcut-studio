@@ -110,6 +110,20 @@
       "source": "https://openrouter.ai/docs/guides/overview/multimodal/video-generation",
       "verified": "2026-11-23",
       "unverified": "Slug and limits come from OpenRouter's docs examples, which disagree with each other; GET /videos/models is authoritative (a wrong slug gets that list in its error). Whether a start image sent as a data URI is accepted is not documented - only https URLs are shown."
+    },
+    {
+      "provider": "cartesia",
+      "id": "sonic-3.6",
+      "source": "https://docs.cartesia.ai/api-reference/tts/bytes",
+      "verified": "2026-11-23",
+      "unverified": "The docs do not say those two voices are available on every plan; no dollar price (Cartesia bills credits)."
+    },
+    {
+      "provider": "cartesia",
+      "id": "sonic-3.5",
+      "source": "https://docs.cartesia.ai/api-reference/tts/bytes",
+      "verified": "2026-11-23",
+      "unverified": "The docs do not say those two voices are available on every plan; no dollar price (Cartesia bills credits)."
     }
   ],
   "removed": [

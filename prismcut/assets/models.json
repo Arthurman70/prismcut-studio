@@ -148,6 +148,14 @@
       "base_url": "https://openrouter.ai/api/v1",
       "doc_url": "https://openrouter.ai/docs/guides/overview/multimodal/video-generation",
       "notes": "Experimental - not live-tested. One key for several hosted video models. Video only - for OpenRouter chat models use the Custom provider. Prices are per model and change; your OpenRouter dashboard shows each job's cost."
+    },
+    "cartesia": {
+      "label": "Cartesia",
+      "key_env": "CARTESIA_API_KEY",
+      "key_url": "https://play.cartesia.ai/keys",
+      "base_url": "https://api.cartesia.ai",
+      "doc_url": "https://docs.cartesia.ai/",
+      "notes": "Experimental - not live-tested. Sonic text-to-speech. Priced in Cartesia credits (about one per character)."
     }
   },
   "models": [
@@ -3022,6 +3030,40 @@
         }
       ],
       "notes": "Text- and image-to-video through OpenRouter. No fixed price: cost varies by model and is reported per job."
+    },
+    {
+      "id": "sonic-3.6",
+      "provider": "cartesia",
+      "label": "Cartesia Sonic 3.6",
+      "caps": [
+        "tts"
+      ],
+      "params": [
+        {
+          "name": "voice",
+          "label": "Voice id (Skylar - paste any id from your library)",
+          "type": "text",
+          "default": "db6b0ed5-d5d3-463d-ae85-518a07d3c2b4"
+        }
+      ],
+      "notes": "The current recommended model. Voice is an id: Skylar db6b0ed5-d5d3-463d-ae85-518a07d3c2b4 and Daniel 47c38ca4-5f35-497b-b1a3-415245fb35e1 are the model page's suggestions."
+    },
+    {
+      "id": "sonic-3.5",
+      "provider": "cartesia",
+      "label": "Cartesia Sonic 3.5",
+      "caps": [
+        "tts"
+      ],
+      "params": [
+        {
+          "name": "voice",
+          "label": "Voice id (Skylar - paste any id from your library)",
+          "type": "text",
+          "default": "db6b0ed5-d5d3-463d-ae85-518a07d3c2b4"
+        }
+      ],
+      "notes": "The previous stable model. Voice is an id: Skylar db6b0ed5-d5d3-463d-ae85-518a07d3c2b4 and Daniel 47c38ca4-5f35-497b-b1a3-415245fb35e1 are the model page's suggestions."
     }
   ]
 }

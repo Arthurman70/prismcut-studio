@@ -29,9 +29,10 @@ def _load() -> None:
     from .vidu import Vidu
     from .luma import Luma
     from .openrouter import OpenRouter
+    from .cartesia import Cartesia
     for cls in (GoogleAI, OpenAI, Anthropic, XAI, DeepSeek, MiniMax, Seedance,
                 Stability, BFL, FalAI, Replicate, ElevenLabs, Suno, CustomOpenAI, Meta,
-                Runway, Vidu, Luma, OpenRouter):
+                Runway, Vidu, Luma, OpenRouter, Cartesia):
         _ADAPTERS[cls.name] = cls
 
 

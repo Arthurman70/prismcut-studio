@@ -952,3 +952,59 @@ def test_openrouter_catalog_entries(reg):
         assert cost_estimator.estimate_cost(m, m.default_params()) is None   # per-job, no fixed rate
     veo = {p["name"]: p for p in reg.by_key("openrouter::google/veo-3.1").params}
     assert veo["duration"]["choices"] == ["4", "6", "8"]   # discrete, so 5 or 7 can never be sent
+
+
+# =================================================================== Cartesia
+
+SKYLAR = "db6b0ed5-d5d3-463d-ae85-518a07d3c2b4"
+
+
+def test_cartesia_tts_request_and_saved_wav(net, adapter):
+    wav = wav_bytes(rate=44100)
+    net.on("POST", "/tts/bytes", wav)
+    out = adapter("cartesia").tts("sonic-3.6", "Hello from the studio.", "voice-123")
+    call = net.calls[0]
+    assert call["url"] == "https://api.cartesia.ai/tts/bytes" and call["kind"] == "bytes"
+    assert call["headers"] == {"Authorization": "Bearer test-key", "Cartesia-Version": "2026-08-14",
+                               "Content-Type": "application/json"}
+    assert call["json_body"] == {
+        "model_id": "sonic-3.6", "transcript": "Hello from the studio.", "voice": {"id": "voice-123"},
+        "output_format": {"container": "wav", "encoding": "pcm_s16le", "sample_rate": 44100}}
+    assert out.endswith(".wav") and Path(out).read_bytes() == wav   # a WAV is kept, not re-wrapped
+
+
+def test_cartesia_falls_back_to_the_default_voice_and_works_without_params(net, adapter):
+    net.on("POST", "/tts/bytes", wav_bytes(rate=44100))
+    adapter("cartesia").tts("sonic-3.5", "text", "")   # the Audio Lab passes no params at all
+    assert net.calls[0]["json_body"]["voice"] == {"id": SKYLAR}
+    assert "language" not in net.calls[0]["json_body"]
+
+
+def test_cartesia_passes_a_language_only_when_given(net, adapter):
+    net.on("POST", "/tts/bytes", wav_bytes(rate=44100))
+    adapter("cartesia").tts("sonic-3.6", "hola", "v", {"language": "es"})
+    assert net.calls[0]["json_body"]["language"] == "es"
+
+
+def test_cartesia_refuses_headerless_audio_since_it_asked_for_a_wav_container(net, adapter):
+    """Bare PCM can't legitimately come back, and treating it as PCM would also
+    turn an error page into a valid-looking WAV of static."""
+    net.on("POST", "/tts/bytes", b"\x00\x01" * 4410)
+    with pytest.raises(ProviderError, match="unrecognised format"):
+        adapter("cartesia").tts("sonic-3.6", "t", "v")
+
+
+def test_cartesia_non_audio_response_is_an_error_not_a_corrupt_file(net, adapter):
+    net.on("POST", "/tts/bytes", b'{"error": "quota"}')
+    with pytest.raises(ProviderError, match="unrecognised format") as err:
+        adapter("cartesia").tts("sonic-3.6", "t", "v")
+    never_moderation(err.value)
+
+
+def test_cartesia_catalog_entries(reg):
+    assert reg.provider("cartesia").key_env == "CARTESIA_API_KEY"
+    tts_keys = {m.key for m in reg.models_with("tts")}
+    assert {"cartesia::sonic-3.6", "cartesia::sonic-3.5"} <= tts_keys
+    voice = next(p for p in reg.by_key("cartesia::sonic-3.6").params if p["name"] == "voice")
+    assert voice["default"] == SKYLAR
+    assert cost_estimator.estimate_cost(reg.by_key("cartesia::sonic-3.6"), {}, text_len=1000) is None

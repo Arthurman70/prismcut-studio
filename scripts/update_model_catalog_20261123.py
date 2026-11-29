@@ -203,6 +203,20 @@ for mid, label, params in (
         notes='Text- and image-to-video through OpenRouter. No fixed price: cost varies by model and is '
               'reported per job.', unverified=OR_UNVERIFIED)
 
+# --- Cartesia TTS (new provider) -------------------------------------------------------------------
+provider('cartesia', label='Cartesia', key_env='CARTESIA_API_KEY', key_url='https://play.cartesia.ai/keys',
+         base_url='https://api.cartesia.ai', doc_url='https://docs.cartesia.ai/',
+         notes='Experimental - not live-tested. Sonic text-to-speech. Priced in Cartesia credits '
+               '(about one per character).')
+for mid, label, note in (('sonic-3.6', 'Cartesia Sonic 3.6', 'The current recommended model.'),
+                         ('sonic-3.5', 'Cartesia Sonic 3.5', 'The previous stable model.')):
+    add('cartesia', mid, label, ['tts'], 'https://docs.cartesia.ai/api-reference/tts/bytes',
+        params=[text('voice', 'db6b0ed5-d5d3-463d-ae85-518a07d3c2b4', 'Voice id (Skylar - paste any id from your library)')],
+        notes=note + ' Voice is an id: Skylar db6b0ed5-d5d3-463d-ae85-518a07d3c2b4 and Daniel '
+                     '47c38ca4-5f35-497b-b1a3-415245fb35e1 are the model page\'s suggestions.',
+        unverified='The docs do not say those two voices are available on every plan; no dollar price '
+                   '(Cartesia bills credits).')
+
 data['version'] = 5
 data['updated'] = '2026-11-29'
 path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
