@@ -24,11 +24,14 @@ expected = {f'prismcut.providers.{p.stem}' for p in (ROOT / 'prismcut/providers'
             if p.stem != '__init__'}
 missing = sorted(name for name in expected if name not in modules.toc)
 assert not missing, f'provider modules missing from the package: {missing}'
-version = {}
-exec(modules.extract('prismcut'), version)
 source_version = re.search(r"__version__\s*=\s*['\"]([^'\"]+)",
                            (ROOT / 'prismcut/__init__.py').read_text(encoding='utf-8')).group(1)
-assert version['__version__'] == source_version, (version['__version__'], source_version)
+# Do NOT exec() the packaged module: its bytecode was compiled by the Python that
+# built the app (CI uses 3.12), and running it under a different interpreter
+# version crashes this process with an access violation instead of raising. The
+# version is a plain string constant, so look for it in the constants instead.
+packaged_strings = [c for c in modules.extract('prismcut').co_consts if isinstance(c, str)]
+assert source_version in packaged_strings, (source_version, [s for s in packaged_strings if s[:1].isdigit()])
 catalog = json.loads((exe.parent / '_internal/prismcut/assets/models.json').read_text(encoding='utf-8'))
 source_catalog = json.loads((ROOT / 'prismcut/assets/models.json').read_text(encoding='utf-8'))
 assert len(catalog['models']) == len(source_catalog['models'])
@@ -46,9 +49,21 @@ with tempfile.TemporaryDirectory(prefix='packaged-smoke-', dir=ROOT) as folder:
         process = subprocess.Popen([str(exe)], env=env, stdout=output, stderr=output,
                                    creationflags=subprocess.CREATE_NO_WINDOW)
         try:
-            time.sleep(8)
+            # MainWindow.__init__ creates the autosave folder as its last build step, so
+            # its appearance means the window was fully constructed. Poll for it rather
+            # than sleeping a fixed time: a cold first launch of a freshly extracted
+            # onedir build (antivirus scanning every file) took ~37 s on a dev box,
+            # against ~2 s warm, and a fixed 8 s wait failed a healthy build.
+            deadline = time.time() + 120
+            while time.time() < deadline:
+                assert process.poll() is None, f'Packaged app exited: {process.returncode}'
+                if (Path(folder) / 'autosave').exists():
+                    break
+                time.sleep(0.5)
+            else:
+                raise AssertionError('Main window did not finish initialization within 120 s; see packaged-smoke.log')
+            time.sleep(3)   # catch a crash or traceback right after the first paint
             assert process.poll() is None, f'Packaged app exited: {process.returncode}'
-            assert (Path(folder) / 'autosave').exists(), 'Main window did not finish initialization; see packaged-smoke.log'
         finally:
             # Only stop this disposable process, never another PrismCut session.
             if process.poll() is None:
