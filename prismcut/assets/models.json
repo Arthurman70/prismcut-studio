@@ -140,6 +140,14 @@
       "base_url": "https://agents.lumalabs.ai",
       "doc_url": "https://docs.agents.lumalabs.ai/",
       "notes": "Experimental - not live-tested. Luma's newer Agents API (Ray 3.2), separate from the older Dream Machine API - a key for one does not work on the other. Billed in credits."
+    },
+    "openrouter": {
+      "label": "OpenRouter (video)",
+      "key_env": "OPENROUTER_API_KEY",
+      "key_url": "https://openrouter.ai/settings/keys",
+      "base_url": "https://openrouter.ai/api/v1",
+      "doc_url": "https://openrouter.ai/docs/guides/overview/multimodal/video-generation",
+      "notes": "Experimental - not live-tested. One key for several hosted video models. Video only - for OpenRouter chat models use the Custom provider. Prices are per model and change; your OpenRouter dashboard shows each job's cost."
     }
   },
   "models": [
@@ -2831,6 +2839,189 @@
         }
       ],
       "notes": "5 or 10 s clips. A starting image can only animate a 5 s clip, so a 10 s request with an image is shortened to 5 s. No dollar price: Luma bills credits whose value depends on your plan."
+    },
+    {
+      "id": "google/veo-3.1",
+      "provider": "openrouter",
+      "label": "Veo 3.1 (via OpenRouter)",
+      "caps": [
+        "video_generate",
+        "image_to_video"
+      ],
+      "params": [
+        {
+          "name": "duration",
+          "label": "Duration (s)",
+          "type": "choice",
+          "choices": [
+            "4",
+            "6",
+            "8"
+          ],
+          "default": "6"
+        },
+        {
+          "name": "resolution",
+          "label": "Resolution",
+          "type": "choice",
+          "choices": [
+            "720p",
+            "1080p"
+          ],
+          "default": "720p"
+        },
+        {
+          "name": "aspect_ratio",
+          "label": "Aspect Ratio",
+          "type": "choice",
+          "choices": [
+            "16:9",
+            "9:16"
+          ],
+          "default": "16:9"
+        },
+        {
+          "name": "generate_audio",
+          "label": "Generate audio",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "notes": "Text- and image-to-video through OpenRouter. No fixed price: cost varies by model and is reported per job."
+    },
+    {
+      "id": "bytedance/seedance-2.0",
+      "provider": "openrouter",
+      "label": "Seedance 2.0 (via OpenRouter)",
+      "caps": [
+        "video_generate",
+        "image_to_video"
+      ],
+      "params": [
+        {
+          "name": "duration",
+          "label": "Duration (s)",
+          "type": "int",
+          "min": 4,
+          "max": 15,
+          "default": 5
+        },
+        {
+          "name": "resolution",
+          "label": "Resolution",
+          "type": "choice",
+          "choices": [
+            "480p",
+            "720p",
+            "1080p"
+          ],
+          "default": "720p"
+        },
+        {
+          "name": "aspect_ratio",
+          "label": "Aspect Ratio",
+          "type": "choice",
+          "choices": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "4:3",
+            "21:9"
+          ],
+          "default": "16:9"
+        },
+        {
+          "name": "generate_audio",
+          "label": "Generate audio",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "notes": "Text- and image-to-video through OpenRouter. No fixed price: cost varies by model and is reported per job."
+    },
+    {
+      "id": "alibaba/wan-3.0",
+      "provider": "openrouter",
+      "label": "Wan 3.0 (via OpenRouter)",
+      "caps": [
+        "video_generate",
+        "image_to_video"
+      ],
+      "params": [
+        {
+          "name": "duration",
+          "label": "Duration (s)",
+          "type": "int",
+          "min": 5,
+          "max": 30,
+          "default": 5
+        },
+        {
+          "name": "resolution",
+          "label": "Resolution",
+          "type": "choice",
+          "choices": [
+            "480p",
+            "720p",
+            "1080p"
+          ],
+          "default": "720p"
+        },
+        {
+          "name": "aspect_ratio",
+          "label": "Aspect Ratio",
+          "type": "choice",
+          "choices": [
+            "16:9",
+            "9:16",
+            "4:3",
+            "1:1",
+            "3:4"
+          ],
+          "default": "16:9"
+        },
+        {
+          "name": "generate_audio",
+          "label": "Generate audio",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "notes": "Text- and image-to-video through OpenRouter. No fixed price: cost varies by model and is reported per job."
+    },
+    {
+      "id": "minimax/hailuo-3",
+      "provider": "openrouter",
+      "label": "Hailuo 3 (via OpenRouter)",
+      "caps": [
+        "video_generate",
+        "image_to_video"
+      ],
+      "params": [
+        {
+          "name": "duration",
+          "label": "Duration (s)",
+          "type": "int",
+          "min": 4,
+          "max": 15,
+          "default": 6
+        },
+        {
+          "name": "aspect_ratio",
+          "label": "Aspect Ratio",
+          "type": "choice",
+          "choices": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "4:3",
+            "3:4",
+            "21:9"
+          ],
+          "default": "16:9"
+        }
+      ],
+      "notes": "Text- and image-to-video through OpenRouter. No fixed price: cost varies by model and is reported per job."
     }
   ]
 }

@@ -53,14 +53,18 @@ class FakeNet:
             except Exception:
                 record[key] = value
         self.calls.append(record)
-        for route in self._routes:
-            if route[0] == method.upper() and route[1] in url:
-                responses = route[2]
-                response = responses.pop(0) if len(responses) > 1 else responses[0]
-                if isinstance(response, Exception):
-                    raise response
-                return copy.deepcopy(response)
-        raise AssertionError(f"Unscripted request: {method.upper()} {url}")
+        # The MOST SPECIFIC matching route wins ("/videos/v1/content" over
+        # "/videos/v1"), not the first registered - a download URL often
+        # contains the poll URL as a prefix.
+        matches = [r for r in self._routes if r[0] == method.upper() and r[1] in url]
+        if not matches:
+            raise AssertionError(f"Unscripted request: {method.upper()} {url}")
+        route = max(matches, key=lambda r: len(r[1]))
+        responses = route[2]
+        response = responses.pop(0) if len(responses) > 1 else responses[0]
+        if isinstance(response, Exception):
+            raise response
+        return copy.deepcopy(response)
 
     def _json(self, method, url, **kw):
         return self._respond("json", method, url, kw)
@@ -823,3 +827,128 @@ def test_luma_catalog_entry_uses_digit_string_durations_and_has_no_price(reg):
     duration = next(p for p in m.params if p["name"] == "duration")
     assert duration["choices"] == ["5", "10"]   # "5s" would break NewPipelineDialog's float() parse
     assert cost_estimator.estimate_cost(m, m.default_params()) is None
+
+
+# ============================================================== OpenRouter
+
+OR_BASE = "https://openrouter.ai/api/v1"
+OR_DONE = {"id": "v1", "status": "completed",
+           "unsigned_urls": ["https://openrouter.ai/api/v1/videos/v1/content?index=0"],
+           "urls": ["https://cdn.example.com/signed.mp4"]}
+
+
+def or_ok(net, *poll):
+    net.on("POST", "/videos", {"id": "v1", "polling_url": OR_BASE + "/videos/v1", "status": "pending"})
+    net.on("GET", "/videos/v1", *(poll or [OR_DONE]))
+    net.on("GET", "/videos/v1/content", MP4)
+    net.on("GET", "cdn.example.com", MP4)
+
+
+def test_openrouter_text_to_video_request(net, adapter):
+    or_ok(net)
+    adapter("openrouter").generate_video(
+        "google/veo-3.1", "a kite over dunes",
+        {"duration": 6, "resolution": "720p", "aspect_ratio": "16:9", "generate_audio": False})
+    call = net.calls[0]
+    assert call["url"] == OR_BASE + "/videos"
+    assert call["headers"] == {"Authorization": "Bearer test-key", "Content-Type": "application/json"}
+    assert call["json_body"] == {"model": "google/veo-3.1", "prompt": "a kite over dunes", "duration": 6,
+                                 "resolution": "720p", "aspect_ratio": "16:9", "generate_audio": False}
+
+
+def test_openrouter_image_to_video_sends_a_first_frame_image(net, adapter, tmp_path):
+    or_ok(net)
+    adapter("openrouter").generate_video("alibaba/wan-3.0", "p", {}, image=png(tmp_path))
+    assert net.calls[0]["json_body"]["frame_images"] == [{
+        "type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64(PNG)}"},
+        "frame_type": "first_frame"}]
+
+
+def test_openrouter_polls_then_downloads_the_permanent_url_with_the_key(net, adapter):
+    or_ok(net, {"status": "pending"}, {"status": "in_progress"}, OR_DONE)
+    net.on("GET", "/videos/v1/content", MP4)
+    out = adapter("openrouter").generate_video("google/veo-3.1", "p", {})
+    assert len(net.to("/videos/v1")) >= 3
+    download = [c for c in net.calls if c["kind"] == "download"][0]
+    assert download["url"].endswith("/videos/v1/content?index=0")
+    assert download["headers"] == {"Authorization": "Bearer test-key"}   # our own host: the key is right
+    assert Path(out).read_bytes() == MP4
+
+
+def test_openrouter_signed_url_is_downloaded_without_the_key(net, adapter):
+    or_ok(net, {"id": "v1", "status": "completed", "urls": ["https://cdn.example.com/signed.mp4"]})
+    adapter("openrouter").generate_video("google/veo-3.1", "p", {})
+    download = [c for c in net.calls if c["kind"] == "download"][0]
+    assert download["url"] == "https://cdn.example.com/signed.mp4" and "headers" not in download
+
+
+def test_openrouter_falls_back_to_the_content_endpoint(net, adapter):
+    or_ok(net, {"id": "v1", "status": "completed"})
+    net.on("GET", "/videos/v1/content", MP4)
+    out = adapter("openrouter").generate_video("google/veo-3.1", "p", {})
+    download = [c for c in net.calls if c["kind"] == "download"][0]
+    assert download["url"] == OR_BASE + "/videos/v1/content" and download["params"] == {"index": 0}
+    assert download["headers"] == {"Authorization": "Bearer test-key"}
+    assert Path(out).read_bytes() == MP4
+
+
+@pytest.mark.parametrize("status", ["failed", "cancelled", "expired"])
+def test_openrouter_terminal_failures_carry_the_provider_message(net, adapter, status):
+    or_ok(net, {"status": status, "error": "upstream renderer unavailable"})
+    with pytest.raises(ProviderError, match=f"video {status}: upstream renderer unavailable") as err:
+        adapter("openrouter").generate_video("google/veo-3.1", "p", {})
+    never_moderation(err.value)
+
+
+def test_openrouter_wrong_slug_gets_the_live_model_list_in_the_error(net, adapter):
+    net.on("POST", "/videos", ProviderError("HTTP 404: Model not found", 404))
+    net.on("GET", "/videos/models", {"data": [{"id": "google/veo-3.1"}, {"slug": "alibaba/wan-3.0"}]})
+    with pytest.raises(ProviderError) as err:
+        adapter("openrouter").generate_video("bytedance/seedance-2.0", "p", {})
+    text = str(err.value)
+    assert "'bytedance/seedance-2.0'" in text and "google/veo-3.1" in text and "alibaba/wan-3.0" in text
+    never_moderation(err.value)
+
+
+def test_openrouter_a_real_400_about_a_valid_model_is_not_replaced_by_the_slug_list(net, adapter):
+    net.on("POST", "/videos", ProviderError("HTTP 400: duration 7 is not supported by this model", 400))
+    net.on("GET", "/videos/models", {"data": [{"id": "google/veo-3.1"}]})
+    with pytest.raises(ProviderError, match="duration 7 is not supported"):
+        adapter("openrouter").generate_video("google/veo-3.1", "p", {"duration": 7})
+
+
+def test_openrouter_keeps_the_original_error_when_the_model_list_is_unavailable(net, adapter):
+    net.on("POST", "/videos", ProviderError("HTTP 404: Model not found", 404))
+    net.on("GET", "/videos/models", ProviderError("HTTP 500: down", 500))
+    with pytest.raises(ProviderError, match="Model not found"):
+        adapter("openrouter").generate_video("x/y", "p", {})
+
+
+def test_openrouter_poll_survives_a_dropped_connection_without_resubmitting(net, adapter):
+    or_ok(net, NetworkError("blip"), OR_DONE)
+    net.on("GET", "/videos/v1/content", MP4)
+    adapter("openrouter").generate_video("google/veo-3.1", "p", {})
+    assert len([c for c in net.calls if c["method"] == "POST"]) == 1
+
+
+def test_openrouter_missing_video_id_is_an_error(net, adapter):
+    net.on("POST", "/videos", {})
+    with pytest.raises(ProviderError, match="video id"):
+        adapter("openrouter").generate_video("google/veo-3.1", "p", {})
+
+
+def test_openrouter_sends_only_declared_fields(net, adapter):
+    or_ok(net)
+    net.on("GET", "/videos/v1/content", MP4)
+    adapter("openrouter").generate_video("minimax/hailuo-3", "p", {"duration": -1, "resolution": ""})
+    assert net.calls[0]["json_body"] == {"model": "minimax/hailuo-3", "prompt": "p"}
+
+
+def test_openrouter_catalog_entries(reg):
+    assert reg.provider("openrouter").key_env == "OPENROUTER_API_KEY"
+    for model_id in ("google/veo-3.1", "bytedance/seedance-2.0", "alibaba/wan-3.0", "minimax/hailuo-3"):
+        m = reg.by_key(f"openrouter::{model_id}")
+        assert {"video_generate", "image_to_video"} <= set(m.caps), model_id
+        assert cost_estimator.estimate_cost(m, m.default_params()) is None   # per-job, no fixed rate
+    veo = {p["name"]: p for p in reg.by_key("openrouter::google/veo-3.1").params}
+    assert veo["duration"]["choices"] == ["4", "6", "8"]   # discrete, so 5 or 7 can never be sent

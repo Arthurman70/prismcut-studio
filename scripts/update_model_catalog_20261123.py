@@ -170,6 +170,39 @@ add('luma_agents', 'ray-3.2', 'Ray 3.2 (via Luma Agents)', ['video_generate', 'i
     unverified='Where to create an Agents API key was not on the pages read; only "queued", "completed" '
                'and "failed" states are documented (anything else is treated as still running).')
 
+# --- OpenRouter video (new provider; chat stays available through Custom) ------------------------
+provider('openrouter', label='OpenRouter (video)', key_env='OPENROUTER_API_KEY',
+         key_url='https://openrouter.ai/settings/keys', base_url='https://openrouter.ai/api/v1',
+         doc_url='https://openrouter.ai/docs/guides/overview/multimodal/video-generation',
+         notes='Experimental - not live-tested. One key for several hosted video models. Video only - for '
+               'OpenRouter chat models use the Custom provider. Prices are per model and change; your '
+               'OpenRouter dashboard shows each job\'s cost.')
+OR_UNVERIFIED = ('Slug and limits come from OpenRouter\'s docs examples, which disagree with each other; '
+                 'GET /videos/models is authoritative (a wrong slug gets that list in its error). Whether '
+                 'a start image sent as a data URI is accepted is not documented - only https URLs are shown.')
+for mid, label, params in (
+        ('google/veo-3.1', 'Veo 3.1 (via OpenRouter)',
+         [choice('duration', ['4', '6', '8'], '6', label='Duration (s)'),
+          choice('resolution', ['720p', '1080p'], '720p'), choice('aspect_ratio', ['16:9', '9:16']),
+          boolean('generate_audio', True, 'Generate audio')]),
+        ('bytedance/seedance-2.0', 'Seedance 2.0 (via OpenRouter)',
+         [integer('duration', 4, 15, 5, label='Duration (s)'),
+          choice('resolution', ['480p', '720p', '1080p'], '720p'),
+          choice('aspect_ratio', ['16:9', '9:16', '1:1', '4:3', '21:9']),
+          boolean('generate_audio', True, 'Generate audio')]),
+        ('alibaba/wan-3.0', 'Wan 3.0 (via OpenRouter)',
+         [integer('duration', 5, 30, 5, label='Duration (s)'),
+          choice('resolution', ['480p', '720p', '1080p'], '720p'),
+          choice('aspect_ratio', ['16:9', '9:16', '4:3', '1:1', '3:4']),
+          boolean('generate_audio', True, 'Generate audio')]),
+        ('minimax/hailuo-3', 'Hailuo 3 (via OpenRouter)',
+         [integer('duration', 4, 15, 6, label='Duration (s)'),
+          choice('aspect_ratio', ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'])])):
+    add('openrouter', mid, label, ['video_generate', 'image_to_video'],
+        'https://openrouter.ai/docs/guides/overview/multimodal/video-generation', params=params,
+        notes='Text- and image-to-video through OpenRouter. No fixed price: cost varies by model and is '
+              'reported per job.', unverified=OR_UNVERIFIED)
+
 data['version'] = 5
 data['updated'] = '2026-11-29'
 path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

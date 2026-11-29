@@ -82,6 +82,34 @@
       "source": "https://docs.agents.lumalabs.ai/guides/videos/generation/",
       "verified": "2026-11-23",
       "unverified": "Where to create an Agents API key was not on the pages read; only \"queued\", \"completed\" and \"failed\" states are documented (anything else is treated as still running)."
+    },
+    {
+      "provider": "openrouter",
+      "id": "google/veo-3.1",
+      "source": "https://openrouter.ai/docs/guides/overview/multimodal/video-generation",
+      "verified": "2026-11-23",
+      "unverified": "Slug and limits come from OpenRouter's docs examples, which disagree with each other; GET /videos/models is authoritative (a wrong slug gets that list in its error). Whether a start image sent as a data URI is accepted is not documented - only https URLs are shown."
+    },
+    {
+      "provider": "openrouter",
+      "id": "bytedance/seedance-2.0",
+      "source": "https://openrouter.ai/docs/guides/overview/multimodal/video-generation",
+      "verified": "2026-11-23",
+      "unverified": "Slug and limits come from OpenRouter's docs examples, which disagree with each other; GET /videos/models is authoritative (a wrong slug gets that list in its error). Whether a start image sent as a data URI is accepted is not documented - only https URLs are shown."
+    },
+    {
+      "provider": "openrouter",
+      "id": "alibaba/wan-3.0",
+      "source": "https://openrouter.ai/docs/guides/overview/multimodal/video-generation",
+      "verified": "2026-11-23",
+      "unverified": "Slug and limits come from OpenRouter's docs examples, which disagree with each other; GET /videos/models is authoritative (a wrong slug gets that list in its error). Whether a start image sent as a data URI is accepted is not documented - only https URLs are shown."
+    },
+    {
+      "provider": "openrouter",
+      "id": "minimax/hailuo-3",
+      "source": "https://openrouter.ai/docs/guides/overview/multimodal/video-generation",
+      "verified": "2026-11-23",
+      "unverified": "Slug and limits come from OpenRouter's docs examples, which disagree with each other; GET /videos/models is authoritative (a wrong slug gets that list in its error). Whether a start image sent as a data URI is accepted is not documented - only https URLs are shown."
     }
   ],
   "removed": [
