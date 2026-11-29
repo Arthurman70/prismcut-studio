@@ -1099,3 +1099,80 @@ def test_deepgram_catalog_entries(reg):
     assert "voice" not in {p["name"] for p in reg.by_key("deepgram::aura-2-thalia-en").params}
     nova = reg.by_key("deepgram::nova-3")
     assert {"transcribe", "transcribe_segments"} <= set(nova.caps)
+
+
+# ================================================================= AssemblyAI
+
+def aai_ok(net, *poll, sentences=None):
+    net.on("POST", "/v2/upload", {"upload_url": "https://cdn.assemblyai.com/upload/abc"})
+    net.on("POST", "/v2/transcript", {"id": "tr1", "status": "queued"})
+    net.on("GET", "/v2/transcript/tr1", *(poll or [{"status": "completed", "text": "hello world",
+                                                    "audio_duration": 3.0}]))
+    if sentences is not None:
+        net.on("GET", "/v2/transcript/tr1/sentences", {"id": "tr1", "sentences": sentences})
+
+
+def test_assemblyai_uploads_the_raw_file_then_submits_and_polls(net, adapter, tmp_path):
+    aai_ok(net, {"status": "queued"}, {"status": "processing"},
+           {"status": "completed", "text": "hello world", "audio_duration": 3.0})
+    text = adapter("assemblyai").transcribe("assemblyai-stt-3-7", _clip(tmp_path))
+    upload, submit = net.calls[0], net.calls[1]
+    assert upload["url"] == "https://api.assemblyai.com/v2/upload"
+    assert upload["data"] == MP3 and "files" not in upload and "json_body" not in upload
+    # the bare key, lower-case header, NO "Bearer"
+    assert upload["headers"] == {"authorization": "test-key", "Content-Type": "application/octet-stream"}
+    assert submit["url"] == "https://api.assemblyai.com/v2/transcript"
+    assert submit["json_body"] == {"audio_url": "https://cdn.assemblyai.com/upload/abc",
+                                   "speech_models": ["assemblyai-stt-3-7"]}
+    assert len(net.to("/v2/transcript/tr1")) == 3 and text == "hello world"
+
+
+def test_assemblyai_segments_convert_milliseconds_to_seconds(net, adapter, tmp_path):
+    aai_ok(net, sentences=[{"text": "Hello there.", "start": 240, "end": 1520, "confidence": 0.98},
+                           {"text": "How are you?", "start": 1900, "end": 3300}])
+    segments = adapter("assemblyai").transcribe_segments("universal-2", _clip(tmp_path))
+    assert [(s.start, s.end, s.text) for s in segments] == [(0.24, 1.52, "Hello there."),
+                                                           (1.9, 3.3, "How are you?")]
+    assert net.to("/sentences")[0]["headers"]["authorization"] == "test-key"
+
+
+def test_assemblyai_without_sentences_falls_back_to_one_caption_in_seconds(net, adapter, tmp_path):
+    aai_ok(net, {"status": "completed", "text": "plain words", "audio_duration": 12.5}, sentences=[])
+    segments = adapter("assemblyai").transcribe_segments("assemblyai-stt-3-7", _clip(tmp_path))
+    assert [(s.start, s.end, s.text) for s in segments] == [(0.0, 12.5, "plain words")]   # NOT /1000
+
+
+def test_assemblyai_error_status_carries_the_reason(net, adapter, tmp_path):
+    aai_ok(net, {"status": "error", "error": "Audio file is empty"})
+    with pytest.raises(ProviderError, match="Audio file is empty") as err:
+        adapter("assemblyai").transcribe("assemblyai-stt-3-7", _clip(tmp_path))
+    never_moderation(err.value)
+
+
+def test_assemblyai_upload_without_a_url_or_a_transcript_id_is_an_error(net, adapter, tmp_path):
+    net.on("POST", "/v2/upload", {})
+    with pytest.raises(ProviderError, match="upload"):
+        adapter("assemblyai").transcribe("universal-2", _clip(tmp_path))
+
+
+def test_assemblyai_missing_transcript_id_is_an_error(net, adapter, tmp_path):
+    net.on("POST", "/v2/upload", {"upload_url": "https://cdn.assemblyai.com/u"})
+    net.on("POST", "/v2/transcript", {})
+    with pytest.raises(ProviderError, match="transcript id"):
+        adapter("assemblyai").transcribe("universal-2", _clip(tmp_path))
+
+
+def test_assemblyai_poll_survives_a_dropped_connection_without_reuploading(net, adapter, tmp_path):
+    aai_ok(net, NetworkError("blip"), {"status": "completed", "text": "ok", "audio_duration": 1.0})
+    adapter("assemblyai").transcribe("assemblyai-stt-3-7", _clip(tmp_path))
+    assert len(net.to("/v2/upload")) == 1 and len(net.to("/v2/transcript/tr1")) == 2
+
+
+def test_assemblyai_catalog_entries(reg):
+    assert reg.provider("assemblyai").key_env == "ASSEMBLYAI_API_KEY"
+    for model_id in ("assemblyai-stt-3-7", "universal-2"):
+        assert {"transcribe", "transcribe_segments"} <= set(reg.by_key(f"assemblyai::{model_id}").caps)
+    keyed = {m.key for m in reg.models_with("transcribe_segments")}
+    # Captions are no longer Whisper-only: several providers can feed them now.
+    assert {"openai::whisper-1", "elevenlabs::scribe_v3", "deepgram::nova-3",
+            "assemblyai::assemblyai-stt-3-7"} <= keyed

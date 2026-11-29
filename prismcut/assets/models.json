@@ -164,6 +164,14 @@
       "base_url": "https://api.deepgram.com",
       "doc_url": "https://developers.deepgram.com/",
       "notes": "Experimental - not live-tested. Aura-2 text-to-speech and Nova-3 speech-to-text with timestamps (usable for captions)."
+    },
+    "assemblyai": {
+      "label": "AssemblyAI",
+      "key_env": "ASSEMBLYAI_API_KEY",
+      "key_url": "https://www.assemblyai.com/dashboard/signup",
+      "base_url": "https://api.assemblyai.com",
+      "doc_url": "https://www.assemblyai.com/docs",
+      "notes": "Experimental - not live-tested. Speech-to-text with sentence timestamps (usable for captions). Billed per second of audio; new accounts get free credit."
     }
   },
   "models": [
@@ -3133,6 +3141,28 @@
       ],
       "params": [],
       "notes": "Word-level timestamps; captions use Deepgram's own utterance grouping. Sends the file as the raw request body."
+    },
+    {
+      "id": "assemblyai-stt-3-7",
+      "provider": "assemblyai",
+      "label": "AssemblyAI STT 3.7",
+      "caps": [
+        "transcribe",
+        "transcribe_segments"
+      ],
+      "params": [],
+      "notes": "The default model for new accounts. Uploads the file, then waits for the transcript; captions use its sentence timestamps. Up to 2.2 GB / 10 hours per file."
+    },
+    {
+      "id": "universal-2",
+      "provider": "assemblyai",
+      "label": "AssemblyAI Universal-2",
+      "caps": [
+        "transcribe",
+        "transcribe_segments"
+      ],
+      "params": [],
+      "notes": "The earlier general model. Uploads the file, then waits for the transcript; captions use its sentence timestamps. Up to 2.2 GB / 10 hours per file."
     }
   ]
 }

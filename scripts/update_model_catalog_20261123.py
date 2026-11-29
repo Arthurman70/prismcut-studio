@@ -235,6 +235,20 @@ add('deepgram', 'nova-3', 'Deepgram Nova-3 (speech-to-text)', ['transcribe', 'tr
           'raw request body.',
     unverified='No price was read from the docs.')
 
+# --- AssemblyAI STT (new provider) -----------------------------------------------------------------
+provider('assemblyai', label='AssemblyAI', key_env='ASSEMBLYAI_API_KEY',
+         key_url='https://www.assemblyai.com/dashboard/signup', base_url='https://api.assemblyai.com',
+         doc_url='https://www.assemblyai.com/docs',
+         notes='Experimental - not live-tested. Speech-to-text with sentence timestamps (usable for '
+               'captions). Billed per second of audio; new accounts get free credit.')
+for mid, label, note in (('assemblyai-stt-3-7', 'AssemblyAI STT 3.7', 'The default model for new accounts.'),
+                         ('universal-2', 'AssemblyAI Universal-2', 'The earlier general model.')):
+    add('assemblyai', mid, label, ['transcribe', 'transcribe_segments'],
+        'https://www.assemblyai.com/docs/pre-recorded-audio/select-the-speech-model',
+        notes=note + ' Uploads the file, then waits for the transcript; captions use its sentence '
+                     'timestamps. Up to 2.2 GB / 10 hours per file.',
+        unverified='Per-hour rates were not read, so there is no cost estimate.')
+
 data['version'] = 5
 data['updated'] = '2026-11-29'
 path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

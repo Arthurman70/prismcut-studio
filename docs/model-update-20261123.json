@@ -166,6 +166,20 @@
       "source": "https://developers.deepgram.com/reference/speech-to-text/listen-pre-recorded",
       "verified": "2026-11-23",
       "unverified": "No price was read from the docs."
+    },
+    {
+      "provider": "assemblyai",
+      "id": "assemblyai-stt-3-7",
+      "source": "https://www.assemblyai.com/docs/pre-recorded-audio/select-the-speech-model",
+      "verified": "2026-11-23",
+      "unverified": "Per-hour rates were not read, so there is no cost estimate."
+    },
+    {
+      "provider": "assemblyai",
+      "id": "universal-2",
+      "source": "https://www.assemblyai.com/docs/pre-recorded-audio/select-the-speech-model",
+      "verified": "2026-11-23",
+      "unverified": "Per-hour rates were not read, so there is no cost estimate."
     }
   ],
   "removed": [
