@@ -4031,6 +4031,56 @@ def test_audio_panel_params_only_include_what_the_model_declares(win):
     assert AudioPanel._sfx_params(music_3, 3.0) == {}
 
 
+def test_audio_lab_labels_say_when_a_control_is_not_used_by_the_model(win):
+    """The theme does not visibly dim a disabled text box or spinbox, so a
+    tooltip alone leaves a dead-looking control with no visible reason."""
+    from prismcut.ui.panels.audio_panel import AudioPanel
+    try:
+        _audio_lab_pick(win, 1, "minimax::music-3.0")   # lyrics yes, duration no
+        assert win.audio.ai_lyrics_label.text() == AudioPanel.LYRICS_HINT
+        assert win.audio.ai_duration_label.text() == AudioPanel.DURATION_UNUSED
+        assert not win.audio.ai_duration_label.isEnabled()
+
+        _audio_lab_pick(win, 1, "stability::stable-audio-3")   # duration yes, lyrics no
+        assert win.audio.ai_lyrics_label.text() == AudioPanel.LYRICS_UNUSED
+        assert win.audio.ai_duration_label.text() == AudioPanel.DURATION_LABEL
+        assert win.audio.ai_duration_label.isEnabled()
+    finally:
+        win.audio.ai_kind.setCurrentIndex(0)
+
+
+def test_audio_lab_duration_label_is_hidden_with_its_spinbox_for_speech(win):
+    try:
+        win.audio.ai_kind.setCurrentIndex(0)   # Speech: no duration at all
+        assert win.audio.ai_duration.isHidden() and win.audio.ai_duration_label.isHidden()
+        win.audio.ai_kind.setCurrentIndex(1)
+        assert not win.audio.ai_duration.isHidden() and not win.audio.ai_duration_label.isHidden()
+    finally:
+        win.audio.ai_kind.setCurrentIndex(0)
+
+
+def test_audio_lab_duration_remembers_what_the_user_chose_across_smaller_limits(win):
+    """A 22 s sound-effect model clamps the box to 22; going back to a model that
+    allows more must restore the user's own value, not leave it stuck at 22."""
+    try:
+        _audio_lab_pick(win, 1, "elevenlabs::eleven-music")       # 10-300 s
+        win.audio.ai_duration.setValue(45)                         # the user's choice
+        _audio_lab_pick(win, 2, "elevenlabs::eleven-sfx")          # 0.5-22 s
+        assert win.audio.ai_duration.value() == 22                 # clamped for THIS model
+        _audio_lab_pick(win, 1, "elevenlabs::eleven-music")
+        assert win.audio.ai_duration.value() == 45                 # ...and restored, not stuck
+        _audio_lab_pick(win, 1, "minimax::music-3.0")              # no duration param: disabled
+        assert win.audio.ai_duration.value() == 45
+
+        _audio_lab_pick(win, 2, "elevenlabs::eleven-sfx")
+        win.audio.ai_duration.setValue(10)                         # a new choice made while clamped
+        _audio_lab_pick(win, 1, "elevenlabs::eleven-music")
+        assert win.audio.ai_duration.value() == 10
+    finally:
+        win.audio.ai_duration.setValue(30)
+        win.audio.ai_kind.setCurrentIndex(0)
+
+
 def test_effects_panel_spinbox_only_edit_creates_undo_entry(win):
     """Bug fix: _gesture_before was only primed by the slider's
     sliderPressed signal, so an edit made purely through the spinbox

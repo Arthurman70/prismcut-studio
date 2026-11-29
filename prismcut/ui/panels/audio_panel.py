@@ -110,6 +110,12 @@ class AudioPanel(QWidget):
     status = Signal(str)
     mediaDropped = Signal(list)          # dropped audio/video paths -> bin
 
+    LYRICS_HINT = ("Lyrics (optional - blank = instrumental / auto-written lyrics, "
+                   "provider-dependent)")
+    LYRICS_UNUSED = "Lyrics - not used by this model (it is steered by the style prompt alone)"
+    DURATION_LABEL = "Duration (s)"
+    DURATION_UNUSED = "Duration - this model picks its own length"
+
     def __init__(self, project: Project, registry, settings, jobs, get_adapter, undo_stack,
                 parent=None):
         super().__init__(parent)
@@ -215,8 +221,7 @@ class AudioPanel(QWidget):
         # "lyrics" param several models declare in models.json had no UI
         # control that ever wrote to it, so custom-lyric songs were
         # unreachable even with a supporting key configured.
-        self.ai_lyrics_label = label("Lyrics (optional - blank = instrumental / "
-                                     "auto-written lyrics, provider-dependent)", dim=True)
+        self.ai_lyrics_label = label(self.LYRICS_HINT, dim=True)
         av.addWidget(self.ai_lyrics_label)
         self.ai_lyrics = QPlainTextEdit()
         self.ai_lyrics.setPlaceholderText("[Verse 1]\n…\n\n[Chorus]\n…")
@@ -224,10 +229,17 @@ class AudioPanel(QWidget):
         av.addWidget(self.ai_lyrics)
 
         drow = QHBoxLayout()
-        drow.addWidget(QLabel("Duration (s)"))
+        self.ai_duration_label = QLabel(self.DURATION_LABEL)
+        drow.addWidget(self.ai_duration_label)
         self.ai_duration = QDoubleSpinBox()
         self.ai_duration.setRange(1, 300)
         self.ai_duration.setValue(30)
+        # What the USER last chose, kept apart from what a model's limits
+        # clamped it to: visiting a 22 s sound-effect model must not leave the
+        # box stuck at 22 when you go back to a model that allows 300.
+        self._duration_pref = 30.0
+        self._applying_duration_range = False
+        self.ai_duration.valueChanged.connect(self._remember_duration)
         drow.addWidget(self.ai_duration)
         drow.addStretch(1)
         av.addLayout(drow)
@@ -353,6 +365,7 @@ class AudioPanel(QWidget):
         self.ai_model.refresh()
         self.ai_voice.setVisible(kind == "tts")
         self.ai_duration.setVisible(kind in ("music", "sfx"))
+        self.ai_duration_label.setVisible(kind in ("music", "sfx"))
         self.ai_lyrics_label.setVisible(kind == "music")
         self.ai_lyrics.setVisible(kind == "music")
         ph = {"tts": "Text to speak…",
@@ -390,23 +403,35 @@ class AudioPanel(QWidget):
 
         # Lyrics only mean something to a model that takes them; for the rest
         # (Stable Audio, Eleven Music) typed lyrics used to be dropped silently.
+        # The theme does not visibly dim a disabled box, so say it in the label.
         takes_lyrics = "lyrics" in declared
         note = "" if takes_lyrics else ("This model has no lyrics input - it is steered "
                                         "by the style prompt alone.")
+        self.ai_lyrics_label.setText(self.LYRICS_HINT if takes_lyrics else self.LYRICS_UNUSED)
         for w in (self.ai_lyrics, self.ai_lyrics_label):
             w.setEnabled(takes_lyrics)
             w.setToolTip(note)
 
         spec = declared.get("duration")
+        lo, hi = self._duration_limits(spec) if spec else (1.0, 300.0)
+        self._applying_duration_range = True
+        try:
+            self.ai_duration.setRange(lo, hi)
+            self.ai_duration.setValue(min(max(self._duration_pref, lo), hi))
+        finally:
+            self._applying_duration_range = False
+        self.ai_duration.setEnabled(bool(spec))
+        self.ai_duration_label.setEnabled(bool(spec))
         if spec:
-            lo, hi = self._duration_limits(spec)
-            self.ai_duration.setRange(lo, hi)   # also clamps the current value
-            self.ai_duration.setEnabled(True)
+            self.ai_duration_label.setText(self.DURATION_LABEL)
             self.ai_duration.setToolTip(f"This model accepts {lo:g}-{hi:g} s.")
         else:
-            self.ai_duration.setRange(1, 300)
-            self.ai_duration.setEnabled(False)
+            self.ai_duration_label.setText(self.DURATION_UNUSED)
             self.ai_duration.setToolTip("This model chooses its own length.")
+
+    def _remember_duration(self, value: float) -> None:
+        if not self._applying_duration_range:
+            self._duration_pref = value
 
     def _fill_voices(self, kind: str):
         self.ai_voice.clear()
