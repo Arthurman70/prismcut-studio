@@ -124,6 +124,48 @@
       "source": "https://docs.cartesia.ai/api-reference/tts/bytes",
       "verified": "2026-11-23",
       "unverified": "The docs do not say those two voices are available on every plan; no dollar price (Cartesia bills credits)."
+    },
+    {
+      "provider": "deepgram",
+      "id": "aura-2-thalia-en",
+      "source": "https://developers.deepgram.com/docs/tts-models",
+      "verified": "2026-11-23",
+      "unverified": "No price was read from the docs."
+    },
+    {
+      "provider": "deepgram",
+      "id": "aura-2-apollo-en",
+      "source": "https://developers.deepgram.com/docs/tts-models",
+      "verified": "2026-11-23",
+      "unverified": "No price was read from the docs."
+    },
+    {
+      "provider": "deepgram",
+      "id": "aura-2-andromeda-en",
+      "source": "https://developers.deepgram.com/docs/tts-models",
+      "verified": "2026-11-23",
+      "unverified": "No price was read from the docs."
+    },
+    {
+      "provider": "deepgram",
+      "id": "aura-2-helena-en",
+      "source": "https://developers.deepgram.com/docs/tts-models",
+      "verified": "2026-11-23",
+      "unverified": "No price was read from the docs."
+    },
+    {
+      "provider": "deepgram",
+      "id": "aura-2-arcas-en",
+      "source": "https://developers.deepgram.com/docs/tts-models",
+      "verified": "2026-11-23",
+      "unverified": "No price was read from the docs."
+    },
+    {
+      "provider": "deepgram",
+      "id": "nova-3",
+      "source": "https://developers.deepgram.com/reference/speech-to-text/listen-pre-recorded",
+      "verified": "2026-11-23",
+      "unverified": "No price was read from the docs."
     }
   ],
   "removed": [

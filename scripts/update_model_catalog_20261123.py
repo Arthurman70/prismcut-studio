@@ -217,6 +217,24 @@ for mid, label, note in (('sonic-3.6', 'Cartesia Sonic 3.6', 'The current recomm
         unverified='The docs do not say those two voices are available on every plan; no dollar price '
                    '(Cartesia bills credits).')
 
+# --- Deepgram TTS + STT (new provider) -------------------------------------------------------------
+provider('deepgram', label='Deepgram', key_env='DEEPGRAM_API_KEY', key_url='https://console.deepgram.com/',
+         base_url='https://api.deepgram.com', doc_url='https://developers.deepgram.com/',
+         notes='Experimental - not live-tested. Aura-2 text-to-speech and Nova-3 speech-to-text with '
+               'timestamps (usable for captions).')
+for voice, label in (('thalia', 'Thalia'), ('apollo', 'Apollo'), ('andromeda', 'Andromeda'),
+                     ('helena', 'Helena'), ('arcas', 'Arcas')):
+    add('deepgram', f'aura-2-{voice}-en', f'Deepgram Aura-2 {label} (English)', ['tts'],
+        'https://developers.deepgram.com/docs/tts-models',
+        notes='With Aura-2 the model IS the voice, so there is no separate voice setting. English. '
+              'The Flux TTS models use a different endpoint and are not supported yet.',
+        unverified='No price was read from the docs.')
+add('deepgram', 'nova-3', 'Deepgram Nova-3 (speech-to-text)', ['transcribe', 'transcribe_segments'],
+    'https://developers.deepgram.com/reference/speech-to-text/listen-pre-recorded',
+    notes='Word-level timestamps; captions use Deepgram\'s own utterance grouping. Sends the file as the '
+          'raw request body.',
+    unverified='No price was read from the docs.')
+
 data['version'] = 5
 data['updated'] = '2026-11-29'
 path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

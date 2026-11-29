@@ -156,6 +156,14 @@
       "base_url": "https://api.cartesia.ai",
       "doc_url": "https://docs.cartesia.ai/",
       "notes": "Experimental - not live-tested. Sonic text-to-speech. Priced in Cartesia credits (about one per character)."
+    },
+    "deepgram": {
+      "label": "Deepgram",
+      "key_env": "DEEPGRAM_API_KEY",
+      "key_url": "https://console.deepgram.com/",
+      "base_url": "https://api.deepgram.com",
+      "doc_url": "https://developers.deepgram.com/",
+      "notes": "Experimental - not live-tested. Aura-2 text-to-speech and Nova-3 speech-to-text with timestamps (usable for captions)."
     }
   },
   "models": [
@@ -3064,6 +3072,67 @@
         }
       ],
       "notes": "The previous stable model. Voice is an id: Skylar db6b0ed5-d5d3-463d-ae85-518a07d3c2b4 and Daniel 47c38ca4-5f35-497b-b1a3-415245fb35e1 are the model page's suggestions."
+    },
+    {
+      "id": "aura-2-thalia-en",
+      "provider": "deepgram",
+      "label": "Deepgram Aura-2 Thalia (English)",
+      "caps": [
+        "tts"
+      ],
+      "params": [],
+      "notes": "With Aura-2 the model IS the voice, so there is no separate voice setting. English. The Flux TTS models use a different endpoint and are not supported yet."
+    },
+    {
+      "id": "aura-2-apollo-en",
+      "provider": "deepgram",
+      "label": "Deepgram Aura-2 Apollo (English)",
+      "caps": [
+        "tts"
+      ],
+      "params": [],
+      "notes": "With Aura-2 the model IS the voice, so there is no separate voice setting. English. The Flux TTS models use a different endpoint and are not supported yet."
+    },
+    {
+      "id": "aura-2-andromeda-en",
+      "provider": "deepgram",
+      "label": "Deepgram Aura-2 Andromeda (English)",
+      "caps": [
+        "tts"
+      ],
+      "params": [],
+      "notes": "With Aura-2 the model IS the voice, so there is no separate voice setting. English. The Flux TTS models use a different endpoint and are not supported yet."
+    },
+    {
+      "id": "aura-2-helena-en",
+      "provider": "deepgram",
+      "label": "Deepgram Aura-2 Helena (English)",
+      "caps": [
+        "tts"
+      ],
+      "params": [],
+      "notes": "With Aura-2 the model IS the voice, so there is no separate voice setting. English. The Flux TTS models use a different endpoint and are not supported yet."
+    },
+    {
+      "id": "aura-2-arcas-en",
+      "provider": "deepgram",
+      "label": "Deepgram Aura-2 Arcas (English)",
+      "caps": [
+        "tts"
+      ],
+      "params": [],
+      "notes": "With Aura-2 the model IS the voice, so there is no separate voice setting. English. The Flux TTS models use a different endpoint and are not supported yet."
+    },
+    {
+      "id": "nova-3",
+      "provider": "deepgram",
+      "label": "Deepgram Nova-3 (speech-to-text)",
+      "caps": [
+        "transcribe",
+        "transcribe_segments"
+      ],
+      "params": [],
+      "notes": "Word-level timestamps; captions use Deepgram's own utterance grouping. Sends the file as the raw request body."
     }
   ]
 }

@@ -1008,3 +1008,94 @@ def test_cartesia_catalog_entries(reg):
     voice = next(p for p in reg.by_key("cartesia::sonic-3.6").params if p["name"] == "voice")
     assert voice["default"] == SKYLAR
     assert cost_estimator.estimate_cost(reg.by_key("cartesia::sonic-3.6"), {}, text_len=1000) is None
+
+
+# =================================================================== Deepgram
+
+def listen_response(**results):
+    alt = {"transcript": results.pop("transcript", ""), **{k: results.pop(k) for k in
+           [k for k in ("words", "paragraphs") if k in results]}}
+    return {"metadata": {"duration": results.pop("duration", 3.0)},
+            "results": {"channels": [{"alternatives": [alt]}], **results}}
+
+
+def test_deepgram_tts_puts_the_voice_in_the_model_query_param(net, adapter):
+    wav = wav_bytes()
+    net.on("POST", "/v1/speak", wav)
+    out = adapter("deepgram").tts("aura-2-thalia-en", "Welcome back.", voice="ignored-voice")
+    call = net.calls[0]
+    assert call["url"] == "https://api.deepgram.com/v1/speak"
+    assert call["headers"] == {"Authorization": "Token test-key", "Content-Type": "application/json"}
+    assert call["params"] == {"model": "aura-2-thalia-en", "encoding": "linear16",
+                              "container": "wav", "sample_rate": 24000}
+    assert call["json_body"] == {"text": "Welcome back."}
+    assert out.endswith(".wav") and Path(out).read_bytes() == wav
+
+
+def test_deepgram_tts_refuses_a_non_audio_body(net, adapter):
+    net.on("POST", "/v1/speak", b'{"err_code": "INVALID_AUTH"}')
+    with pytest.raises(ProviderError, match="unrecognised format") as err:
+        adapter("deepgram").tts("aura-2-thalia-en", "t")
+    never_moderation(err.value)
+
+
+def test_deepgram_stt_sends_the_raw_file_bytes_not_multipart_or_json(net, adapter, tmp_path):
+    net.on("POST", "/v1/listen", listen_response(transcript="hello world"))
+    clip = _clip(tmp_path)
+    text = adapter("deepgram").transcribe("nova-3", clip)
+    call = net.calls[0]
+    assert call["url"] == "https://api.deepgram.com/v1/listen"
+    assert call["data"] == MP3          # the file's bytes ARE the request body
+    assert "files" not in call          # not multipart
+    assert "json_body" not in call      # not JSON
+    assert call["headers"] == {"Authorization": "Token test-key", "Content-Type": "audio/mpeg"}
+    assert call["params"] == {"model": "nova-3", "smart_format": "true", "punctuate": "true",
+                              "utterances": "true", "paragraphs": "true"}
+    assert call["timeout"] >= 600 and text == "hello world"
+
+
+def test_deepgram_segments_come_from_utterances_in_seconds(net, adapter, tmp_path):
+    net.on("POST", "/v1/listen", listen_response(transcript="a b", utterances=[
+        {"start": 0.1, "end": 1.4, "transcript": "Hello there.", "confidence": 0.99},
+        {"start": 1.9, "end": 3.2, "transcript": "General Kenobi."}]))
+    segments = adapter("deepgram").transcribe_segments("nova-3", _clip(tmp_path))
+    assert [(s.start, s.end, s.text) for s in segments] == [(0.1, 1.4, "Hello there."),
+                                                           (1.9, 3.2, "General Kenobi.")]
+
+
+def test_deepgram_segments_fall_back_to_paragraph_sentences(net, adapter, tmp_path):
+    net.on("POST", "/v1/listen", listen_response(transcript="x", paragraphs={"paragraphs": [
+        {"sentences": [{"text": "First one.", "start": 0.0, "end": 1.0},
+                       {"text": "Second one.", "start": 1.2, "end": 2.0}]}]}))
+    segments = adapter("deepgram").transcribe_segments("nova-3", _clip(tmp_path))
+    assert [s.text for s in segments] == ["First one.", "Second one."]
+
+
+def test_deepgram_segments_fall_back_to_grouping_the_words(net, adapter, tmp_path):
+    net.on("POST", "/v1/listen", listen_response(transcript="Hi there. Bye.", words=[
+        {"word": "hi", "punctuated_word": "Hi", "start": 0.0, "end": 0.3},
+        {"word": "there", "punctuated_word": "there.", "start": 0.35, "end": 0.8},
+        {"word": "bye", "punctuated_word": "Bye.", "start": 1.0, "end": 1.4}]))
+    segments = adapter("deepgram").transcribe_segments("nova-3", _clip(tmp_path))
+    assert [s.text for s in segments] == ["Hi there.", "Bye."]
+
+
+def test_deepgram_segments_last_resort_is_one_caption_over_the_clip(net, adapter, tmp_path):
+    net.on("POST", "/v1/listen", listen_response(transcript="just text", duration=6.5))
+    segments = adapter("deepgram").transcribe_segments("nova-3", _clip(tmp_path))
+    assert [(s.start, s.end, s.text) for s in segments] == [(0.0, 6.5, "just text")]
+
+
+def test_deepgram_silence_gives_an_empty_transcript_and_no_segments(net, adapter, tmp_path):
+    net.on("POST", "/v1/listen", listen_response(transcript="", utterances=[]))
+    assert adapter("deepgram").transcribe("nova-3", _clip(tmp_path)) == ""
+    assert adapter("deepgram").transcribe_segments("nova-3", _clip(tmp_path)) == []
+
+
+def test_deepgram_catalog_entries(reg):
+    assert reg.provider("deepgram").key_env == "DEEPGRAM_API_KEY"
+    tts = {m.key for m in reg.models_with("tts")}
+    assert {"deepgram::aura-2-thalia-en", "deepgram::aura-2-apollo-en"} <= tts
+    assert "voice" not in {p["name"] for p in reg.by_key("deepgram::aura-2-thalia-en").params}
+    nova = reg.by_key("deepgram::nova-3")
+    assert {"transcribe", "transcribe_segments"} <= set(nova.caps)
