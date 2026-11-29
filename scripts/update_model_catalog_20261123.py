@@ -154,6 +154,22 @@ for mid, label, caps, note in (
                      'to text-to-video.',
         unverified=VIDU_UNVERIFIED)
 
+# --- Luma Agents API (new provider; id is luma_agents, NOT luma - see providers/luma.py) --------
+provider('luma_agents', label='Luma Agents (Ray)', key_env='LUMA_AGENTS_API_KEY',
+         key_url='https://docs.agents.lumalabs.ai/', base_url='https://agents.lumalabs.ai',
+         doc_url='https://docs.agents.lumalabs.ai/',
+         notes='Experimental - not live-tested. Luma\'s newer Agents API (Ray 3.2), separate from the older '
+               'Dream Machine API - a key for one does not work on the other. Billed in credits.')
+add('luma_agents', 'ray-3.2', 'Ray 3.2 (via Luma Agents)', ['video_generate', 'image_to_video'],
+    'https://docs.agents.lumalabs.ai/guides/videos/generation/',
+    params=[choice('aspect_ratio', ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']),
+            choice('resolution', ['360p', '540p', '720p', '1080p'], '720p'),
+            choice('duration', ['5', '10'], '5', label='Duration (s)')],
+    notes='5 or 10 s clips. A starting image can only animate a 5 s clip, so a 10 s request with an '
+          'image is shortened to 5 s. No dollar price: Luma bills credits whose value depends on your plan.',
+    unverified='Where to create an Agents API key was not on the pages read; only "queued", "completed" '
+               'and "failed" states are documented (anything else is treated as still running).')
+
 data['version'] = 5
 data['updated'] = '2026-11-29'
 path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

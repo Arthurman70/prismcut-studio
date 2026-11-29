@@ -710,3 +710,116 @@ def test_vidu_catalog_entries_have_no_invented_price(reg):
         assert params["resolution"]["choices"] == ["540p", "720p", "1080p"]
         # Vidu bills RMB credits only, so there is deliberately no dollar estimate.
         assert cost_estimator.estimate_cost(m, m.default_params()) is None
+
+
+# ===================================================================== Luma
+
+LUMA_DONE = {"id": "g1", "state": "completed",
+             "output": [{"url": "https://cdn.example.com/ray.mp4", "type": "video"}]}
+
+
+def luma_ok(net, *poll):
+    net.on("POST", "/v1/generations", {"id": "g1", "state": "queued"})
+    net.on("GET", "/v1/generations/g1", *(poll or [LUMA_DONE]))
+    net.on("GET", "cdn.example.com", MP4)
+
+
+def test_luma_text_to_video_request(net, adapter):
+    luma_ok(net)
+    out = adapter("luma_agents").generate_video(
+        "ray-3.2", "a heron at dawn", {"aspect_ratio": "21:9", "resolution": "1080p", "duration": "10"})
+    call = net.calls[0]
+    assert call["url"] == "https://agents.lumalabs.ai/v1/generations"
+    assert call["headers"] == {"Authorization": "Bearer test-key", "Content-Type": "application/json"}
+    assert call["json_body"] == {"model": "ray-3.2", "type": "video", "prompt": "a heron at dawn",
+                                 "aspect_ratio": "21:9",
+                                 "video": {"duration": "10s", "resolution": "1080p"}}
+    assert out.endswith(".mp4") and Path(out).read_bytes() == MP4
+
+
+def test_luma_image_to_video_sends_the_start_frame_inline(net, adapter, tmp_path):
+    luma_ok(net)
+    adapter("luma_agents").generate_video("ray-3.2", "p", {"duration": "5"}, image=png(tmp_path))
+    video = net.calls[0]["json_body"]["video"]
+    assert video["start_frame"] == {"data": b64(PNG), "media_type": "image/png"}
+    assert video["duration"] == "5s"
+
+
+def test_luma_shortens_a_ten_second_request_with_a_start_frame_instead_of_failing(net, adapter, tmp_path):
+    """Luma rejects a start frame on a 10 s clip; the pipeline always sends the
+    scene image and its Patient preset is 10 s - failing would fail every scene."""
+    luma_ok(net)
+    notes = []
+    adapter("luma_agents").generate_video("ray-3.2", "p", {"duration": "10"}, image=png(tmp_path),
+                                          progress=lambda pct, msg: notes.append(msg))
+    assert net.calls[0]["json_body"]["video"]["duration"] == "5s"
+    assert any("5 s" in n for n in notes)
+
+
+def test_luma_keeps_ten_seconds_when_there_is_no_start_frame(net, adapter):
+    luma_ok(net)
+    adapter("luma_agents").generate_video("ray-3.2", "p", {"duration": "10"})
+    assert net.calls[0]["json_body"]["video"]["duration"] == "10s"
+
+
+def test_luma_polls_until_completed_and_downloads_without_the_key(net, adapter):
+    luma_ok(net, {"state": "queued"}, {"state": "dreaming"}, LUMA_DONE)
+    adapter("luma_agents").generate_video("ray-3.2", "p", {})
+    assert len(net.to("/v1/generations/g1")) == 3
+    assert "headers" not in net.to("cdn.example.com")[0]
+
+
+def test_luma_failure_reports_reason_and_code(net, adapter):
+    luma_ok(net, {"state": "failed", "failure_reason": "Generation did not finish",
+                  "failure_code": "generation_failed"})
+    with pytest.raises(ProviderError, match=r"did not finish \(generation_failed\)") as err:
+        adapter("luma_agents").generate_video("ray-3.2", "p", {})
+    never_moderation(err.value)
+
+
+def test_luma_moderation_failure_is_recognised_so_the_pipeline_can_retry(net, adapter):
+    luma_ok(net, {"state": "failed", "failure_reason": "Prompt not allowed",
+                  "failure_code": "content_moderated"})
+    with pytest.raises(ProviderError) as err:
+        adapter("luma_agents").generate_video("ray-3.2", "p", {})
+    assert _is_moderation_failure(str(err.value))
+
+
+def test_luma_poll_survives_a_dropped_connection_without_resubmitting(net, adapter):
+    luma_ok(net, NetworkError("blip"), LUMA_DONE)
+    adapter("luma_agents").generate_video("ray-3.2", "p", {})
+    assert len(net.to("/v1/generations")) == 3   # 1 submit + 2 polls
+
+
+def test_luma_missing_id_or_video_url_is_an_error(net, adapter):
+    net.on("POST", "/v1/generations", {})
+    with pytest.raises(ProviderError, match="generation id"):
+        adapter("luma_agents").generate_video("ray-3.2", "p", {})
+
+
+def test_luma_completed_without_output_is_an_error(net, adapter):
+    luma_ok(net, {"state": "completed", "output": []})
+    with pytest.raises(ProviderError, match="video URL"):
+        adapter("luma_agents").generate_video("ray-3.2", "p", {})
+
+
+def test_luma_provider_id_avoids_the_legacy_luma_api_key_collision(monkeypatch):
+    """Settings.get_key also tries {PROVIDER}_API_KEY. A provider named `luma`
+    would silently pick up a legacy Dream Machine key and 401 every call."""
+    import prismcut.core.settings as settings_mod
+    monkeypatch.setattr(settings_mod, "_HAVE_KEYRING", False)   # never touch the real keyring
+    monkeypatch.setenv("LUMA_API_KEY", "legacy-dream-machine-key")
+    monkeypatch.delenv("LUMA_AGENTS_API_KEY", raising=False)
+    s = settings_mod.Settings()
+    assert s.get_key("luma", "LUMA_AGENTS_API_KEY") == "legacy-dream-machine-key"   # the hazard
+    assert s.get_key("luma_agents", "LUMA_AGENTS_API_KEY") is None                   # what we ship
+
+
+def test_luma_catalog_entry_uses_digit_string_durations_and_has_no_price(reg):
+    assert reg.provider("luma_agents").key_env == "LUMA_AGENTS_API_KEY"
+    assert reg.provider("luma") is None
+    m = reg.by_key("luma_agents::ray-3.2")
+    assert {"video_generate", "image_to_video"} <= set(m.caps)
+    duration = next(p for p in m.params if p["name"] == "duration")
+    assert duration["choices"] == ["5", "10"]   # "5s" would break NewPipelineDialog's float() parse
+    assert cost_estimator.estimate_cost(m, m.default_params()) is None

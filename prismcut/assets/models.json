@@ -132,6 +132,14 @@
       "base_url": "https://api.vidu.com",
       "doc_url": "https://platform.vidu.com/docs",
       "notes": "Experimental - not live-tested. Vidu Q3 text- and image-to-video with synchronised audio. Billed in credits (RMB); failed generations cost nothing; up to 5 concurrent tasks."
+    },
+    "luma_agents": {
+      "label": "Luma Agents (Ray)",
+      "key_env": "LUMA_AGENTS_API_KEY",
+      "key_url": "https://docs.agents.lumalabs.ai/",
+      "base_url": "https://agents.lumalabs.ai",
+      "doc_url": "https://docs.agents.lumalabs.ai/",
+      "notes": "Experimental - not live-tested. Luma's newer Agents API (Ray 3.2), separate from the older Dream Machine API - a key for one does not work on the other. Billed in credits."
     }
   },
   "models": [
@@ -2775,6 +2783,54 @@
         }
       ],
       "notes": "Image-to-video only - needs a starting image. Image-to-video follows the image's own frame size, so aspect ratio only applies to text-to-video."
+    },
+    {
+      "id": "ray-3.2",
+      "provider": "luma_agents",
+      "label": "Ray 3.2 (via Luma Agents)",
+      "caps": [
+        "video_generate",
+        "image_to_video"
+      ],
+      "params": [
+        {
+          "name": "aspect_ratio",
+          "label": "Aspect Ratio",
+          "type": "choice",
+          "choices": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "4:3",
+            "3:4",
+            "21:9"
+          ],
+          "default": "16:9"
+        },
+        {
+          "name": "resolution",
+          "label": "Resolution",
+          "type": "choice",
+          "choices": [
+            "360p",
+            "540p",
+            "720p",
+            "1080p"
+          ],
+          "default": "720p"
+        },
+        {
+          "name": "duration",
+          "label": "Duration (s)",
+          "type": "choice",
+          "choices": [
+            "5",
+            "10"
+          ],
+          "default": "5"
+        }
+      ],
+      "notes": "5 or 10 s clips. A starting image can only animate a 5 s clip, so a 10 s request with an image is shortened to 5 s. No dollar price: Luma bills credits whose value depends on your plan."
     }
   ]
 }

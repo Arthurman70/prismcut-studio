@@ -75,6 +75,13 @@
       "source": "https://platform.vidu.com/docs/api-reference/video-models/vidu-q3/text-to-video",
       "verified": "2026-11-23",
       "unverified": "The VIDU_API_KEY variable name is assumed (the docs show only the Token header). No USD price: Vidu bills RMB credits only."
+    },
+    {
+      "provider": "luma_agents",
+      "id": "ray-3.2",
+      "source": "https://docs.agents.lumalabs.ai/guides/videos/generation/",
+      "verified": "2026-11-23",
+      "unverified": "Where to create an Agents API key was not on the pages read; only \"queued\", \"completed\" and \"failed\" states are documented (anything else is treated as still running)."
     }
   ],
   "removed": [
