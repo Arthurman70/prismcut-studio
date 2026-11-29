@@ -26,9 +26,10 @@ def _load() -> None:
     from .custom_openai import CustomOpenAI
     from .meta import Meta
     from .runway import Runway
+    from .vidu import Vidu
     for cls in (GoogleAI, OpenAI, Anthropic, XAI, DeepSeek, MiniMax, Seedance,
                 Stability, BFL, FalAI, Replicate, ElevenLabs, Suno, CustomOpenAI, Meta,
-                Runway):
+                Runway, Vidu):
         _ADAPTERS[cls.name] = cls
 
 

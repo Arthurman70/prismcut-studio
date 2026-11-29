@@ -54,6 +54,27 @@
       "source": "https://docs.dev.runwayml.com/api.md",
       "verified": "2026-11-23",
       "unverified": "The create-call response is read for `id` only; the reference page did not state the ratio enum per resolution tier (the tier mapping is inferred from the short side)."
+    },
+    {
+      "provider": "vidu",
+      "id": "viduq3-pro",
+      "source": "https://platform.vidu.com/docs/api-reference/video-models/vidu-q3/text-to-video",
+      "verified": "2026-11-23",
+      "unverified": "The VIDU_API_KEY variable name is assumed (the docs show only the Token header). No USD price: Vidu bills RMB credits only."
+    },
+    {
+      "provider": "vidu",
+      "id": "viduq3-turbo",
+      "source": "https://platform.vidu.com/docs/api-reference/video-models/vidu-q3/text-to-video",
+      "verified": "2026-11-23",
+      "unverified": "The VIDU_API_KEY variable name is assumed (the docs show only the Token header). No USD price: Vidu bills RMB credits only."
+    },
+    {
+      "provider": "vidu",
+      "id": "viduq3-pro-fast",
+      "source": "https://platform.vidu.com/docs/api-reference/video-models/vidu-q3/text-to-video",
+      "verified": "2026-11-23",
+      "unverified": "The VIDU_API_KEY variable name is assumed (the docs show only the Token header). No USD price: Vidu bills RMB credits only."
     }
   ],
   "removed": [

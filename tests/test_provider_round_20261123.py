@@ -610,3 +610,103 @@ def test_runway_catalog_entry_and_default_price(reg):
     assert params["resolution"]["default"] == "720p"
     assert cost_estimator.estimate_cost(m, m.default_params()) == pytest.approx(1.50)   # 5 s at $0.30
     assert reg.provider("runway").key_env == "RUNWAYML_API_SECRET"
+
+
+# ===================================================================== Vidu
+
+VIDU_DONE = {"id": "t1", "state": "success", "err_code": "", "creations": [
+    {"id": "c1", "url": "https://cdn.example.com/v.mp4", "cover_url": "https://cdn.example.com/c.jpg",
+     "watermarked_url": "https://cdn.example.com/w.mp4"}]}
+
+
+def vidu_ok(net, *poll):
+    net.on("POST", "/ent/v2/", {"task_id": "t1", "state": "created", "credits": 12})
+    net.on("GET", "/ent/v2/tasks/t1/creations", *(poll or [VIDU_DONE]))
+    net.on("GET", "cdn.example.com", MP4)
+
+
+def test_vidu_text_to_video_request_uses_the_token_scheme(net, adapter):
+    vidu_ok(net)
+    out = adapter("vidu").generate_video(
+        "viduq3-pro", "a paper boat on a river",
+        {"duration": 6, "resolution": "1080p", "audio": True, "aspect_ratio": "9:16"})
+    call = net.calls[0]
+    assert call["url"] == "https://api.vidu.com/ent/v2/text2video"
+    assert call["headers"] == {"Authorization": "Token test-key", "Content-Type": "application/json"}
+    assert call["json_body"] == {"model": "viduq3-pro", "prompt": "a paper boat on a river",
+                                 "duration": 6, "resolution": "1080p", "audio": True,
+                                 "aspect_ratio": "9:16"}
+    assert out.endswith(".mp4") and Path(out).read_bytes() == MP4
+
+
+def test_vidu_image_to_video_sends_one_image_and_no_aspect_ratio(net, adapter, tmp_path):
+    vidu_ok(net)
+    adapter("vidu").generate_video("viduq3-turbo", "she turns and smiles",
+                                   {"duration": 5, "aspect_ratio": "9:16"}, image=png(tmp_path))
+    call = net.calls[0]
+    assert call["url"] == "https://api.vidu.com/ent/v2/img2video"
+    assert call["json_body"]["images"] == [f"data:image/png;base64,{b64(PNG)}"]
+    assert "aspect_ratio" not in call["json_body"]   # img2video has no such field
+
+
+def test_vidu_image_only_model_without_an_image_is_a_clear_error(adapter):
+    with pytest.raises(ProviderError, match="only makes video from a starting image") as err:
+        adapter("vidu").generate_video("viduq3-pro-fast", "p", {})
+    never_moderation(err.value)
+
+
+def test_vidu_polls_through_queueing_and_processing(net, adapter):
+    vidu_ok(net, {"state": "created"}, {"state": "queueing"}, {"state": "processing"}, VIDU_DONE)
+    adapter("vidu").generate_video("viduq3-pro", "p", {})
+    assert len(net.to("/creations")) == 4
+
+
+def test_vidu_downloads_the_clean_video_not_the_watermarked_one(net, adapter):
+    vidu_ok(net)
+    adapter("vidu").generate_video("viduq3-pro", "p", {})
+    dl = net.to("cdn.example.com")[0]
+    assert dl["url"].endswith("/v.mp4") and "headers" not in dl
+
+
+def test_vidu_failure_reports_the_error_code(net, adapter):
+    vidu_ok(net, {"state": "failed", "err_code": "CreditInsufficient"})
+    with pytest.raises(ProviderError, match="CreditInsufficient") as err:
+        adapter("vidu").generate_video("viduq3-pro", "p", {})
+    never_moderation(err.value)
+
+
+def test_vidu_poll_survives_a_dropped_connection_without_resubmitting(net, adapter):
+    vidu_ok(net, NetworkError("blip"), VIDU_DONE)
+    adapter("vidu").generate_video("viduq3-pro", "p", {})
+    assert len(net.to("/ent/v2/text2video")) == 1
+
+
+def test_vidu_missing_task_id_is_an_error_and_nothing_is_polled(net, adapter):
+    net.on("POST", "/ent/v2/", {})
+    with pytest.raises(ProviderError, match="task id"):
+        adapter("vidu").generate_video("viduq3-pro", "p", {})
+    assert len(net.calls) == 1   # the submit only
+
+
+def test_vidu_success_without_creations_is_an_error(net, adapter):
+    vidu_ok(net, {"state": "success", "creations": []})
+    with pytest.raises(ProviderError, match="video URL"):
+        adapter("vidu").generate_video("viduq3-pro", "p", {})
+
+
+def test_vidu_omits_fields_that_were_not_given(net, adapter):
+    vidu_ok(net)
+    adapter("vidu").generate_video("viduq3-pro", "p", {"duration": -1, "seed": -1})
+    assert net.calls[0]["json_body"] == {"model": "viduq3-pro", "prompt": "p"}
+
+
+def test_vidu_catalog_entries_have_no_invented_price(reg):
+    assert reg.provider("vidu").key_env == "VIDU_API_KEY"
+    for model_id in ("viduq3-pro", "viduq3-turbo", "viduq3-pro-fast"):
+        m = reg.by_key(f"vidu::{model_id}")
+        assert {"video_generate", "image_to_video"} <= set(m.caps)
+        params = {p["name"]: p for p in m.params}
+        assert (params["duration"]["min"], params["duration"]["max"]) == (1, 16)
+        assert params["resolution"]["choices"] == ["540p", "720p", "1080p"]
+        # Vidu bills RMB credits only, so there is deliberately no dollar estimate.
+        assert cost_estimator.estimate_cost(m, m.default_params()) is None

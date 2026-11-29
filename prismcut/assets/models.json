@@ -124,6 +124,14 @@
       "base_url": "https://api.dev.runwayml.com",
       "doc_url": "https://docs.dev.runwayml.com/",
       "notes": "Experimental - not live-tested. Seedance 2.5 video through Runway's developer API. API credits are bought separately from a Runway plan (minimum $10)."
+    },
+    "vidu": {
+      "label": "Vidu",
+      "key_env": "VIDU_API_KEY",
+      "key_url": "https://platform.vidu.com/",
+      "base_url": "https://api.vidu.com",
+      "doc_url": "https://platform.vidu.com/docs",
+      "notes": "Experimental - not live-tested. Vidu Q3 text- and image-to-video with synchronised audio. Billed in credits (RMB); failed generations cost nothing; up to 5 concurrent tasks."
     }
   },
   "models": [
@@ -2617,6 +2625,156 @@
         }
       ],
       "notes": "4-30 s, native audio. 480p-4K, six aspect ratios. Priced $0.20/s (480p), $0.30/s (720p), $0.68/s (1080p), $1.10/s (4K) with an 80-credit ($0.80) minimum per generation. Other Runway models can be added in Model Manager if they take the same fields."
+    },
+    {
+      "id": "viduq3-pro",
+      "provider": "vidu",
+      "label": "Vidu Q3 Pro",
+      "caps": [
+        "video_generate",
+        "image_to_video"
+      ],
+      "params": [
+        {
+          "name": "duration",
+          "label": "Duration (s)",
+          "type": "int",
+          "min": 1,
+          "max": 16,
+          "default": 5
+        },
+        {
+          "name": "resolution",
+          "label": "Resolution",
+          "type": "choice",
+          "choices": [
+            "540p",
+            "720p",
+            "1080p"
+          ],
+          "default": "720p"
+        },
+        {
+          "name": "audio",
+          "label": "Generate audio",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "aspect_ratio",
+          "label": "Aspect Ratio",
+          "type": "choice",
+          "choices": [
+            "16:9",
+            "9:16",
+            "3:4",
+            "4:3",
+            "1:1"
+          ],
+          "default": "16:9"
+        }
+      ],
+      "notes": "Best quality; audio-video synchronisation and storyboarding. Image-to-video follows the image's own frame size, so aspect ratio only applies to text-to-video."
+    },
+    {
+      "id": "viduq3-turbo",
+      "provider": "vidu",
+      "label": "Vidu Q3 Turbo",
+      "caps": [
+        "video_generate",
+        "image_to_video"
+      ],
+      "params": [
+        {
+          "name": "duration",
+          "label": "Duration (s)",
+          "type": "int",
+          "min": 1,
+          "max": 16,
+          "default": 5
+        },
+        {
+          "name": "resolution",
+          "label": "Resolution",
+          "type": "choice",
+          "choices": [
+            "540p",
+            "720p",
+            "1080p"
+          ],
+          "default": "720p"
+        },
+        {
+          "name": "audio",
+          "label": "Generate audio",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "aspect_ratio",
+          "label": "Aspect Ratio",
+          "type": "choice",
+          "choices": [
+            "16:9",
+            "9:16",
+            "3:4",
+            "4:3",
+            "1:1"
+          ],
+          "default": "16:9"
+        }
+      ],
+      "notes": "Faster than Q3 Pro. Image-to-video follows the image's own frame size, so aspect ratio only applies to text-to-video."
+    },
+    {
+      "id": "viduq3-pro-fast",
+      "provider": "vidu",
+      "label": "Vidu Q3 Pro Fast (image-to-video)",
+      "caps": [
+        "video_generate",
+        "image_to_video"
+      ],
+      "params": [
+        {
+          "name": "duration",
+          "label": "Duration (s)",
+          "type": "int",
+          "min": 1,
+          "max": 16,
+          "default": 5
+        },
+        {
+          "name": "resolution",
+          "label": "Resolution",
+          "type": "choice",
+          "choices": [
+            "540p",
+            "720p",
+            "1080p"
+          ],
+          "default": "720p"
+        },
+        {
+          "name": "audio",
+          "label": "Generate audio",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "aspect_ratio",
+          "label": "Aspect Ratio",
+          "type": "choice",
+          "choices": [
+            "16:9",
+            "9:16",
+            "3:4",
+            "4:3",
+            "1:1"
+          ],
+          "default": "16:9"
+        }
+      ],
+      "notes": "Image-to-video only - needs a starting image. Image-to-video follows the image's own frame size, so aspect ratio only applies to text-to-video."
     }
   ]
 }

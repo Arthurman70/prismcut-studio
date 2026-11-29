@@ -132,6 +132,28 @@ add('runway', 'seedance2_5', 'Seedance 2.5 (via Runway)', ['video_generate', 'im
     unverified='The create-call response is read for `id` only; the reference page did not state the '
                'ratio enum per resolution tier (the tier mapping is inferred from the short side).')
 
+# --- Vidu (new provider) -------------------------------------------------------------------------
+provider('vidu', label='Vidu', key_env='VIDU_API_KEY', key_url='https://platform.vidu.com/',
+         base_url='https://api.vidu.com', doc_url='https://platform.vidu.com/docs',
+         notes='Experimental - not live-tested. Vidu Q3 text- and image-to-video with synchronised audio. '
+               'Billed in credits (RMB); failed generations cost nothing; up to 5 concurrent tasks.')
+VIDU_UNVERIFIED = ('The VIDU_API_KEY variable name is assumed (the docs show only the Token header). '
+                   'No USD price: Vidu bills RMB credits only.')
+for mid, label, caps, note in (
+        ('viduq3-pro', 'Vidu Q3 Pro', ['video_generate', 'image_to_video'],
+         'Best quality; audio-video synchronisation and storyboarding.'),
+        ('viduq3-turbo', 'Vidu Q3 Turbo', ['video_generate', 'image_to_video'], 'Faster than Q3 Pro.'),
+        ('viduq3-pro-fast', 'Vidu Q3 Pro Fast (image-to-video)', ['video_generate', 'image_to_video'],
+         'Image-to-video only - needs a starting image.')):
+    add('vidu', mid, label, caps, 'https://platform.vidu.com/docs/api-reference/video-models/vidu-q3/text-to-video',
+        params=[integer('duration', 1, 16, 5, label='Duration (s)'),
+                choice('resolution', ['540p', '720p', '1080p'], '720p'),
+                boolean('audio', True, 'Generate audio'),
+                choice('aspect_ratio', ['16:9', '9:16', '3:4', '4:3', '1:1'])],
+        notes=note + ' Image-to-video follows the image\'s own frame size, so aspect ratio only applies '
+                     'to text-to-video.',
+        unverified=VIDU_UNVERIFIED)
+
 data['version'] = 5
 data['updated'] = '2026-11-29'
 path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
