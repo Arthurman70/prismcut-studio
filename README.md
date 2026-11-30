@@ -1,12 +1,12 @@
 # PrismCut Studio — AI Photo, Video and Audio Editor
 
-[![Download Windows installer v1.8.3](https://img.shields.io/badge/Download%20Windows%20installer%20v1.8.3-2563eb?style=for-the-badge)](https://github.com/Arthurman70/prismcut-studio/releases/download/v1.8.3/PrismCut-Studio-Setup-1.8.3.exe) [![Portable Windows ZIP](https://img.shields.io/badge/Portable%20Windows%20ZIP-475569?style=for-the-badge)](https://github.com/Arthurman70/prismcut-studio/releases/download/v1.8.3/PrismCut-windows-x64.zip)
+[![Download Windows installer v1.10.0](https://img.shields.io/badge/Download%20Windows%20installer%20v1.10.0-2563eb?style=for-the-badge)](https://github.com/Arthurman70/prismcut-studio/releases/download/v1.10.0/PrismCut-Studio-Setup-1.10.0.exe) [![Portable Windows ZIP](https://img.shields.io/badge/Portable%20Windows%20ZIP-475569?style=for-the-badge)](https://github.com/Arthurman70/prismcut-studio/releases/download/v1.10.0/PrismCut-windows-x64.zip)
 
 [Product downloads](https://github.com/Arthurman70/prismcut-studio/releases) · [Screenshots](#screenshots) · [Source setup](#quick-start-from-source) · [FAQ](#frequently-asked-questions)
 
-**Choose your version:** the published Windows packages are **v1.8.3**. The **1.9.0 source update**, including Muse, is on `main`; it has not yet been published as a GitHub installer. Provider API access and usage charges are separate from the app.
+**Choose your version:** the published Windows packages are **v1.10.0**, which includes Meta Muse and eight new video and audio providers. The new provider adapters were written from vendor documentation and tested only against mocked responses; they are marked "not live-tested" in the app. Provider API access and usage charges are separate from the app.
 
-**Downloads and setup:** [Download Windows installer v1.8.3](https://github.com/Arthurman70/prismcut-studio/releases/download/v1.8.3/PrismCut-Studio-Setup-1.8.3.exe) · [Portable Windows ZIP](https://github.com/Arthurman70/prismcut-studio/releases/download/v1.8.3/PrismCut-windows-x64.zip)
+**Downloads and setup:** [Download Windows installer v1.10.0](https://github.com/Arthurman70/prismcut-studio/releases/download/v1.10.0/PrismCut-Studio-Setup-1.10.0.exe) · [Portable Windows ZIP](https://github.com/Arthurman70/prismcut-studio/releases/download/v1.10.0/PrismCut-windows-x64.zip)
 
 **Open-source AI photo, video & audio studio — bring your own API keys.**
 
@@ -212,11 +212,11 @@ The PrismCut application is MIT licensed. AI generation uses your own provider A
 
 ### Where can I download the PrismCut Windows installer?
 
-Use the Windows download button above or the [published releases](https://github.com/Arthurman70/prismcut-studio/releases). Choose the setup EXE for installation or the portable ZIP to unzip and run. The published installer is v1.8.3; the main branch contains the newer 1.9.0 model update. These are different versions.
+Use the Windows download button above or the [published releases](https://github.com/Arthurman70/prismcut-studio/releases). Choose the setup EXE for installation or the portable ZIP to unzip and run. The published installer is v1.10.0.
 
 ### Does PrismCut support Meta Muse models?
 
-The 1.9.0 source update includes a Meta adapter and Muse model entries. Configure the Meta key in **AI → API Keys**, or use `MODEL_API_KEY`. Available capabilities and model access depend on your provider account. See the [dated model update notes](docs/model-update-20261022.md), including their validation limits; the v1.8.3 download predates this update.
+Yes — v1.10.0 includes a Meta adapter and Muse model entries (first released in 1.10.0; the October catalog update was never published on its own). Configure the Meta key in **AI → API Keys**, or use `MODEL_API_KEY`. Available capabilities and model access depend on your provider account. See the [dated model update notes](docs/model-update-20261022.md), including their validation limits.
 
 ### Can I use Gemini, OpenAI, Claude, Grok and other providers in one app?
 
